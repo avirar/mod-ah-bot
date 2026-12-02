@@ -71,6 +71,15 @@
 #        to an high value to smooth the oscillations in prices.
 #    Default 25
 #
+#    AuctionHouseBot.PriceMultiplier.ItemPercent
+#        Final per-item seller listing multiplier, applied after every other price rule.
+#        Comma-separated itemID:percent pairs; 50 halves the price, 200 doubles
+#        it. Because it runs last, a value below 100 can take a listing below the
+#        item's vendor value; use it for deliberate price corrections only.
+#        Invalid pairs are ignored.
+#        Example: 2589:50,2592:50 (Linen and Wool Cloth at half price)
+#    Default "" (empty)
+#
 #    Auction House Bot character data
 #        AuctionHouseBot.Account is the account number
 #         (in realmd->account table) of the player you want to run
@@ -108,6 +117,27 @@
 #        Sell items in stack sizes which depends on the maximum amount per stack.
 #        For example, an item with max stack size 20 will be sold in 5, 10 15 and 20 stacks, and not at random.
 #    Default 0 (False)
+#
+#    AuctionHouseBot.TradeGoodsFullStack
+#        Post trade goods at their full stack size instead of a random size up to
+#        the stack cap. A stack is one auction whatever its size, so this changes
+#        the units on offer without changing the item count or quality mix.
+#    Default 0 (False)
+#
+#    AuctionHouseBot.TradeGoodsFullStack.MaxQuality
+#        Apply full stacks only up to this quality: 0 grey, 1 white, 2 green,
+#        3 blue. Rarer trade goods keep their random sizing and their own cap.
+#    Default 1 (grey and white)
+#
+#    AuctionHouseBot.TradeGoodsFullStack.Max
+#        Cap the full-stack lot at this many units, independent of the bag stack.
+#        0 = the item's own maximum.
+#    Default 0
+#
+#    AuctionHouseBot.TradeGoodsFullStack.MaxUncommon
+#        A separate cap for uncommon (green) trade goods, which are worth much
+#        more per unit than white ones. 0 = use TradeGoodsFullStack.Max.
+#    Default 0
 #
 #    AuctionHouseBot.ElapsingTimeClass
 #        The elapsing time for the sold items. There are three classes:
@@ -147,6 +177,7 @@ AuctionHouseBot.UseBuyPriceForSeller = 0
 AuctionHouseBot.UseBuyPriceForBuyer = 0
 AuctionHouseBot.UseMarketPriceForSeller = 0
 AuctionHouseBot.MarketResetThreshold = 25
+AuctionHouseBot.PriceMultiplier.ItemPercent =
 AuctionHouseBot.Account = 0
 AuctionHouseBot.GUID = 0
 AuctionHouseBot.ItemsPerCycle = 200
@@ -154,6 +185,10 @@ AuctionHouseBot.ConsiderOnlyBotAuctions = 0
 AuctionHouseBot.DuplicatesCount = 20
 AuctionHouseBot.DuplicatesTimeWindow = 1
 AuctionHouseBot.DivisibleStacks = 0
+AuctionHouseBot.TradeGoodsFullStack = 0
+AuctionHouseBot.TradeGoodsFullStack.MaxQuality = 1
+AuctionHouseBot.TradeGoodsFullStack.Max = 0
+AuctionHouseBot.TradeGoodsFullStack.MaxUncommon = 0
 AuctionHouseBot.ElapsingTimeClass = 1
 AuctionHouseBot.SellZeroPriceItems = 0
 

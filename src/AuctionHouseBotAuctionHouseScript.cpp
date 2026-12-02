@@ -4,6 +4,10 @@
 
 #include "AuctionHouseMgr.h"
 #include "GameTime.h"
+#include "Random.h"
+
+#include <algorithm>
+#include <vector>
 
 #include "AuctionHouseBot.h"
 #include "AuctionHouseBotCommon.h"
@@ -280,10 +284,18 @@ void AHBot_AuctionHouseScript::OnAuctionExpire(AuctionHouseObject* /*ah*/, Aucti
 void AHBot_AuctionHouseScript::OnBeforeAuctionHouseMgrUpdate()
 {
     //
-    // For every registered bot, perform an update
+    // For every registered bot, perform an update, in a different order each
+    // time. gBots is a std::set of pointers, so iteration order is fixed for
+    // the process lifetime. Every seller reads the same house count and tops
+    // the house up towards maxitems; with a fixed order the first seller takes
+    // the whole deficit and the last ones usually find nothing to do. Shuffling
+    // spreads the listings across all seller characters; it is a no-op with one.
     //
 
-    for (AuctionHouseBot* bot: gBots)
+    std::vector<AuctionHouseBot*> bots(gBots.begin(), gBots.end());
+    std::shuffle(bots.begin(), bots.end(), RandomEngine::Instance());
+
+    for (AuctionHouseBot* bot: bots)
     {
         bot->Update();
     }

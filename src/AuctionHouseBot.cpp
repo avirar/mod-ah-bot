@@ -362,43 +362,38 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
         // Check that bid has an acceptable value and take bid based on vendorprice, stacksize and quality
         //
 
-        if (config->BuyMethod)
-        {
-            if (prototype->Quality <= AHB_MAX_QUALITY)
-            {
-                if (currentprice < prototype->SellPrice * pItem->GetCount() * config->GetBuyerPrice(prototype->Quality))
-                {
-                    bidMax = prototype->SellPrice * pItem->GetCount() * config->GetBuyerPrice(prototype->Quality);
-                }
-            }
-            else
-            {
-                if (config->DebugOutBuyer)
-                {
-                    LOG_ERROR("module", "AHBot [{}]: Quality {} not Supported", _id, prototype->Quality);
-                }
+        //
+        // Choose the buyer's base price. The two modes keep their historical
+        // choice (BuyMethod true uses SellPrice, false uses BuyPrice), but an
+        // item with no value in the chosen field now falls back to the other
+        // vendor price, then to BuyPrice / 4, instead of being unbuyable.
+        //
 
-                continue;
-            }
+        uint32 basePrice = static_cast<uint32>(config->BuyMethod ? prototype->SellPrice : prototype->BuyPrice);
+
+        if (basePrice == 0)
+        {
+            if (config->BuyMethod)
+                basePrice = prototype->BuyPrice / 4;
+            else
+                basePrice = prototype->SellPrice != 0 ? prototype->SellPrice : prototype->BuyPrice / 4;
         }
-        else
-        {
-            if (prototype->Quality <= AHB_MAX_QUALITY)
-            {
-                if (currentprice < prototype->BuyPrice * pItem->GetCount() * config->GetBuyerPrice(prototype->Quality))
-                {
-                    bidMax = prototype->BuyPrice * pItem->GetCount() * config->GetBuyerPrice(prototype->Quality);
-                }
-            }
-            else
-            {
-                if (config->DebugOutBuyer)
-                {
-                    LOG_ERROR("module", "AHBot [{}]: Quality {} not Supported", _id, prototype->Quality);
-                }
 
-                continue;
+        if (prototype->Quality > AHB_MAX_QUALITY)
+        {
+            if (config->DebugOutBuyer)
+            {
+                LOG_ERROR("module", "AHBot [{}]: Quality {} not Supported", _id, prototype->Quality);
             }
+
+            continue;
+        }
+
+        uint64 const maxBidForItem = uint64(basePrice) * pItem->GetCount() * config->GetBuyerPrice(prototype->Quality);
+
+        if (currentprice < maxBidForItem)
+        {
+            bidMax = maxBidForItem;
         }
 
         //
@@ -838,6 +833,29 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
             continue;
         }
 
+        if (prototype->Quality > AHB_MAX_QUALITY)
+        {
+            err++;
+            if (config->DebugOutSeller)
+                LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
+            continue;
+        }
+
+        //
+        // Determine the price before creating the item, so an item that cannot be
+        // priced is skipped instead of being listed with a zero buyout.
+        //
+
+        uint64 buyoutPrice = CalculateItemPrice(prototype, config);
+
+        if (buyoutPrice == 0)
+        {
+            err++;
+            if (config->DebugOutSeller)
+                LOG_ERROR("module", "AHBot [{}]: Could not determine a price for item {} of quality {}", _id, prototype->ItemId, prototype->Quality);
+            continue;
+        }
+
         Item* item = Item::CreateItem(itemID, 1, AHBplayer);
 
         if (!item)
@@ -856,22 +874,29 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         if (randomPropertyId != 0)
             item->SetItemRandomProperties(randomPropertyId);
 
-        if (prototype->Quality > AHB_MAX_QUALITY)
-        {
-            err++;
-            if (config->DebugOutSeller)
-                LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
-
-            item->RemoveFromUpdateQueueOf(AHBplayer);
-            continue;
-        }
-
-        // Determine the price
-        uint64 buyoutPrice = CalculateItemPrice(prototype, config);
         uint64 bidPrice = buyoutPrice * urand(config->GetMinBidPrice(prototype->Quality), config->GetMaxBidPrice(prototype->Quality)) / 100;
 
         // Determine the stack size
         uint32 stackCount = DetermineStackSize(prototype, config);
+
+        //
+        // Keep the whole auction inside the client's money cap (uint32 auction
+        // fields, MAX_MONEY_AMOUNT for the player). Cap the unit price first; if
+        // the total still does not fit, reduce the stack size.
+        //
+
+        uint64 const maxAuctionMoney = MAX_MONEY_AMOUNT;
+
+        if (buyoutPrice > maxAuctionMoney)
+            buyoutPrice = maxAuctionMoney;
+
+        if (bidPrice > buyoutPrice)
+            bidPrice = buyoutPrice;
+
+        uint32 maxStackForMoney = static_cast<uint32>(maxAuctionMoney / buyoutPrice);
+
+        if (stackCount > maxStackForMoney)
+            stackCount = std::max<uint32>(1, maxStackForMoney);
 
         item->SetCount(stackCount);
 
@@ -982,12 +1007,26 @@ uint64 AuctionHouseBot::CalculateItemPrice(const ItemTemplate* prototype, AHBCon
     if (price == 0)
     {
         price = config->SellMethod ? prototype->BuyPrice : prototype->SellPrice;
+
+        //
+        // Items with no vendor sell price (enchanting materials, vellums) are still
+        // priceable from what a vendor charges: vendors buy at about a quarter of
+        // their BuyPrice. Use the other vendor price before falling back to the
+        // item-level heuristic, so these items are not silently unpriced.
+        //
+
+        if (price == 0)
+        {
+            price = config->SellMethod ? prototype->SellPrice : prototype->BuyPrice / 4;
+        }
     }
 
     if (config->SellZeroPriceItems && price == 0)
     {
-        // Determine base price based on item level
-        int basePrice = urand(prototype->ItemLevel, prototype->ItemLevel + 10) * 10;
+        // Determine base price based on item level. Item level 0 (novelty items)
+        // would otherwise roll zero and create a free auction.
+        uint32 level = std::max<uint32>(1, prototype->ItemLevel);
+        int basePrice = urand(level, level + 10) * 10;
 
         // Determine the quality multiplier
         int qualityMultiplier = GetQualityMultiplier(prototype->Quality);
@@ -1018,6 +1057,18 @@ uint64 AuctionHouseBot::CalculateItemPrice(const ItemTemplate* prototype, AHBCon
         {
             LOG_INFO("module", "AHBot [{}]: Adjusted price for mount {}: {}", _id, prototype->ItemId, price);
         }
+    }
+
+    //
+    // Per-item final multiplier, applied after every other price rule.
+    //
+
+    auto percentIt = config->PriceMultiplierPercentByItemID.find(prototype->ItemId);
+    if (percentIt != config->PriceMultiplierPercentByItemID.end())
+    {
+        price = price * percentIt->second / 100;
+        if (price == 0)
+            price = 1;
     }
 
     return price;
@@ -1101,7 +1152,39 @@ uint32_t AuctionHouseBot::DetermineStackSize(ItemTemplate const* prototype, AHBC
     
     // Calculate maxStack as the minimum of itemMaxStack and configMaxStack
     uint32_t maxStack = std::min(itemMaxStack, configMaxStack);
-    
+
+    //
+    // Full stacks for common trade goods. Every other path below rolls a random
+    // size up to the cap, which fills the house with lots of 3, 7 and 11 cloth
+    // and makes a crafter buy a dozen of them. A stack is one auction whatever
+    // its size, so this changes the units on offer, not the number of auctions.
+    // The quality cap keeps expensive blue/purple trade goods on their random
+    // sizing; uncommon goods can use a separate, smaller cap.
+    //
+
+    if (config->TradeGoodsFullStack &&
+        itemClass == ITEM_CLASS_TRADE_GOODS &&
+        prototype->Quality <= config->TradeGoodsFullStackMaxQuality &&
+        maxStack > 1)
+    {
+        uint32_t fullStack = maxStack;
+        uint32_t cap = config->TradeGoodsFullStackMax;
+
+        if (prototype->Quality >= ITEM_QUALITY_UNCOMMON && config->TradeGoodsFullStackMaxUncommon > 0)
+            cap = config->TradeGoodsFullStackMaxUncommon;
+
+        if (cap > 0 && fullStack > cap)
+            fullStack = cap;
+
+        if (fullStack > 1)
+        {
+            if (config->DebugOutSeller)
+                LOG_DEBUG("module", "AHBot [%u]: Full trade-good stack for item %u: %u", _id, prototype->ItemId, fullStack);
+
+            return fullStack;
+        }
+    }
+
     // Determine whether to apply the stack divisor
     bool applyDivisor = true;
     if (itemClass == ITEM_CLASS_PROJECTILE)

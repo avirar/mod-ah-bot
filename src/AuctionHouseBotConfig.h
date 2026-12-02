@@ -24,6 +24,7 @@
 #include <vector>
 #include <set>
 #include <string>
+#include <unordered_map>
 
 #include "ObjectMgr.h"
 
@@ -179,6 +180,7 @@ private:
     void   InitializeFromSql(std::set<uint32> botsIds);
 
     std::set<uint32> getCommaSeparatedIntegers(std::string text);
+    void parseItemValueMap(std::unordered_map<uint32, uint32>& out, std::string const& text);
 
 public:
     //
@@ -223,6 +225,21 @@ public:
     uint32 ElapsingTimeClass;
 
     bool   DivisibleStacks;
+
+    //
+    // Trade-good full stacks
+    //
+
+    bool   TradeGoodsFullStack;
+    uint32 TradeGoodsFullStackMaxQuality;
+    uint32 TradeGoodsFullStackMax;
+    uint32 TradeGoodsFullStackMaxUncommon;
+
+    //
+    // Per-item final price multiplier (itemID -> percent, 100 = unchanged)
+    //
+
+    std::unordered_map<uint32, uint32> PriceMultiplierPercentByItemID;
 
     //
     // Attainable item sources for the seller

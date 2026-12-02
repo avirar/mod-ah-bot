@@ -31,6 +31,11 @@
 #include "AuctionHouseBotCommon.h"
 #include "AuctionHouseBotConfig.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <limits>
+
 using namespace std;
 
 //
@@ -222,6 +227,11 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     DuplicatesCount                = conf->DuplicatesCount;
     ElapsingTimeClass              = conf->ElapsingTimeClass;
     DivisibleStacks                = conf->DivisibleStacks;
+    TradeGoodsFullStack            = conf->TradeGoodsFullStack;
+    TradeGoodsFullStackMaxQuality  = conf->TradeGoodsFullStackMaxQuality;
+    TradeGoodsFullStackMax         = conf->TradeGoodsFullStackMax;
+    TradeGoodsFullStackMaxUncommon = conf->TradeGoodsFullStackMaxUncommon;
+    PriceMultiplierPercentByItemID = conf->PriceMultiplierPercentByItemID;
 
 
     //
@@ -438,6 +448,11 @@ void AHBConfig::Reset()
     DuplicatesCount                = 0;
     ElapsingTimeClass              = 1;
     DivisibleStacks                = false;
+    TradeGoodsFullStack            = false;
+    TradeGoodsFullStackMaxQuality  = 1;
+    TradeGoodsFullStackMax         = 0;
+    TradeGoodsFullStackMaxUncommon = 0;
+    PriceMultiplierPercentByItemID.clear();
 
     //
     // Sets
@@ -1850,6 +1865,10 @@ void AHBConfig::InitializeFromFile()
     DuplicatesCount                = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DuplicatesCount"        , 0);
     DuplicatesTimeWindow           = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DuplicatesTimeWindow"   , 1);
     DivisibleStacks                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DivisibleStacks"        , false);
+    TradeGoodsFullStack            = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.TradeGoodsFullStack"    , false);
+    TradeGoodsFullStackMaxQuality  = sConfigMgr->GetOption<uint32>("AuctionHouseBot.TradeGoodsFullStack.MaxQuality", 1);
+    TradeGoodsFullStackMax         = sConfigMgr->GetOption<uint32>("AuctionHouseBot.TradeGoodsFullStack.Max", 0);
+    TradeGoodsFullStackMaxUncommon = sConfigMgr->GetOption<uint32>("AuctionHouseBot.TradeGoodsFullStack.MaxUncommon", 0);
     ElapsingTimeClass              = sConfigMgr->GetOption<uint32>("AuctionHouseBot.ElapsingTimeClass"      , 1);
     ConsiderOnlyBotAuctions        = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.ConsiderOnlyBotAuctions", false);
     SellZeroPriceItems             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.SellZeroPriceItems"     , false);
@@ -1866,6 +1885,14 @@ void AHBConfig::InitializeFromFile()
     //
 
     SellerWhiteList                = getCommaSeparatedIntegers(sConfigMgr->GetOption<std::string>("AuctionHouseBot.SellerWhiteList", ""));
+
+    //
+    // Per-item final price multiplier: itemID:percent pairs, 100 = unchanged.
+    //
+
+    PriceMultiplierPercentByItemID.clear();
+    parseItemValueMap(PriceMultiplierPercentByItemID,
+        sConfigMgr->GetOption<std::string>("AuctionHouseBot.PriceMultiplier.ItemPercent", ""));
 }
 
 void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
@@ -2757,4 +2784,46 @@ std::set<uint32> AHBConfig::getCommaSeparatedIntegers(std::string text)
     }
 
     return ret;
+}
+
+void AHBConfig::parseItemValueMap(std::unordered_map<uint32, uint32>& out, std::string const& text)
+{
+    std::string       value;
+    std::stringstream stream(text);
+
+    while (std::getline(stream, value, ','))
+    {
+        //
+        // Trim surrounding whitespace so "1:50, 2:75" works.
+        //
+
+        auto const first = std::find_if(value.begin(), value.end(), [](unsigned char c) { return !std::isspace(c); });
+        auto const last  = std::find_if(value.rbegin(), value.rend(), [](unsigned char c) { return !std::isspace(c); }).base();
+        if (first >= last)
+            continue;
+
+        value = std::string(first, last);
+
+        std::size_t const colon = value.find(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 >= value.size())
+        {
+            LOG_DEBUG("module", "AHBot: ignoring invalid item value pair '{}'", value);
+            continue;
+        }
+
+        char* idEnd    = nullptr;
+        char* valueEnd = nullptr;
+        unsigned long const id     = std::strtoul(value.c_str(), &idEnd, 10);
+        unsigned long const amount = std::strtoul(value.c_str() + colon + 1, &valueEnd, 10);
+
+        if (idEnd != value.c_str() + colon || valueEnd != value.c_str() + value.size() ||
+            id == 0 || id > std::numeric_limits<uint32>::max() ||
+            amount == 0 || amount > std::numeric_limits<uint32>::max())
+        {
+            LOG_DEBUG("module", "AHBot: ignoring invalid item value pair '{}'", value);
+            continue;
+        }
+
+        out[uint32(id)] = uint32(amount);
+    }
 }

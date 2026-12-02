@@ -39,6 +39,13 @@ void AHBot_WorldScript::OnBeforeConfigLoad(bool reload)
     if (account == 0 && player == 0)
     {
         LOG_ERROR("server.loading", "AHBot: Account id and player id missing from configuration; is that the right file?");
+
+        if (reload)
+        {
+            gBotsId.clear();
+            DeleteBots();
+        }
+
         return;
     }
     else
@@ -82,6 +89,13 @@ void AHBot_WorldScript::OnBeforeConfigLoad(bool reload)
         else
         {
             LOG_ERROR("server.loading", "AHBot: Could not query the database for characters of account {}", account);
+
+            if (reload)
+            {
+                gBotsId.clear();
+                DeleteBots();
+            }
+
             return;
         }
     }
@@ -89,6 +103,12 @@ void AHBot_WorldScript::OnBeforeConfigLoad(bool reload)
     if (gBotsId.size() == 0)
     {
         LOG_ERROR("server.loading", "AHBot: no characters registered for account {}", account);
+
+        if (reload)
+        {
+            DeleteBots();
+        }
+
         return;
     }
 
