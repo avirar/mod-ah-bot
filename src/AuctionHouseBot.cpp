@@ -22,6 +22,7 @@
 #include <random>
 #include <cctype>
 #include <ctime>
+#include <chrono>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -37,6 +38,32 @@
 #include "AuctionHouseBotCommon.h"
 
 using namespace std;
+
+namespace
+{
+    // Timing helpers for the per-step debug logs (gated by config->Timing)
+    inline std::chrono::steady_clock::time_point timingNow()
+    {
+        return std::chrono::steady_clock::now();
+    }
+
+    inline std::string fmtElapsed(std::chrono::steady_clock::time_point start)
+    {
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(3) << ms << " ms";
+        return oss.str();
+    }
+
+    inline std::string fmtElapsedSince(std::chrono::steady_clock::time_point start,
+                                       std::chrono::steady_clock::time_point end)
+    {
+        double ms = std::chrono::duration<double, std::milli>(end - start).count();
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(3) << ms << " ms";
+        return oss.str();
+    }
+}
 
 AuctionHouseBot::AuctionHouseBot(uint32 account, uint32 id)
 {
@@ -54,7 +81,8 @@ AuctionHouseBot::AuctionHouseBot(uint32 account, uint32 id)
 
 AuctionHouseBot::~AuctionHouseBot()
 {
-    // Nothing
+    delete _player;
+    delete _session;
 }
 
 uint32 AuctionHouseBot::getElement(const std::vector<uint32>& vec, int index, uint32 maxDup)
@@ -151,17 +179,15 @@ uint32 AuctionHouseBot::getElapsedTime(uint32 timeClass)
 uint32 AuctionHouseBot::getNofAuctions(AHBConfig* config, AuctionHouseObject* auctionHouse, ObjectGuid guid)
 {
     //
-    // All the auctions
+    // Count non-expired auctions. This replaces the prune call we used to make
+    // before counting: the core prunes the same map right after our hook, and
+    // the Sell phase used this count only to decide whether to proceed.
+    // Expired entries are skipped here (using the same window the prune uses)
+    // so the count matches the post-prune map without the prune's mail/DB/item
+    // removal work.
     //
 
-    if (!config->ConsiderOnlyBotAuctions)
-    {
-        return auctionHouse->Getcount();
-    }
-
-    //
-    // Just the one handled by the bot
-    //
+    time_t checkTime = GameTime::GetGameTime().count() + 60;
 
     uint32 count = 0;
 
@@ -169,11 +195,17 @@ uint32 AuctionHouseBot::getNofAuctions(AHBConfig* config, AuctionHouseObject* au
     {
         AuctionEntry* Aentry = itr->second;
 
-        if (guid == Aentry->owner)
-        {
-            count++;
-            // break;
-        }
+        if (Aentry->expire_time <= checkTime)
+            continue;
+
+        //
+        // Just the ones handled by the bot
+        //
+
+        if (config->ConsiderOnlyBotAuctions && Aentry->owner.GetCounter() != guid.GetCounter())
+            continue;
+
+        count++;
     }
 
     return count;
@@ -185,6 +217,8 @@ uint32 AuctionHouseBot::getNofAuctions(AHBConfig* config, AuctionHouseObject* au
 
 void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* session)
 {
+    auto buyStart = timingNow();
+
     //
     // Check if disabled
     //
@@ -195,51 +229,57 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
     }
 
     //
-    // Retrieve items not owner by the bot and not bought by the bot
+    // Retrieve items not owner by the bot and not bought by the bot.
+    // Scan the house's in-memory map instead of the auctionhouse table: the
+    // core keeps the map in step with the table, and this is orders of
+    // magnitude cheaper than a full-table scan. The effective candidates are
+    // identical to the query (non-bot-owned, non-self-bid, this house only);
+    // the owner/bidder checks below below that.
     //
 
-    QueryResult result = CharacterDatabase.Query("SELECT id FROM auctionhouse WHERE itemowner<>{} AND buyguid<>{}", _id, _id);
-
-    if (!result)
-    {
-        return;
-    }
-
-    if (result->GetRowCount() == 0)
-    {
-        return;
-    }
-
-    //
-    // Fetches content of selected AH to look for possible bids
-    //
+    auto queryStart = timingNow();
 
     AuctionHouseObject* auctionHouse = sAuctionMgr->GetAuctionsMap(config->GetAHFID());
-    std::set<uint32>    possibleBids;
-
-    do
+    if (!auctionHouse)
     {
-        uint32 tmpdata = result->Fetch()->Get<uint32>();
-        possibleBids.insert(tmpdata);
-    } while (result->NextRow());
+        return;
+    }
 
-    //
-    // If it's not possible to bid stop here
-    //
+    std::set<uint32> possibleBids;
+
+    for (AuctionHouseObject::AuctionEntryMap::const_iterator itr = auctionHouse->GetAuctionsBegin(); itr != auctionHouse->GetAuctionsEnd(); ++itr)
+    {
+        AuctionEntry* auction = itr->second;
+
+        if (auction->owner.GetCounter() == _id)
+            continue;
+
+        if (auction->bidder.GetCounter() == _id)
+            continue;
+
+        possibleBids.insert(auction->Id);
+    }
+
+    auto queryEnd = timingNow();
 
     if (possibleBids.empty())
     {
-        if (config->DebugOutBuyer)
-        {
-            LOG_INFO("module", "AHBot [{}]: no auctions to bid on has been recovered", _id);
-        }
+        if (config->Timing)
+            LOG_INFO("module", "AHBot [{}]: buy total={} query={} bids=0 (no candidates)",
+                _id, fmtElapsed(buyStart), fmtElapsedSince(queryStart, queryEnd));
 
         return;
     }
+
+    auto setupEnd = timingNow();
 
     //
     // Perform the operation for a maximum amount of bids attempts configured
     //
+
+    auto bidLoopStart = timingNow();
+
+    uint32 bidsAttempted = 0;
 
     for (uint32 count = 1; count <= config->GetBidsPerInterval(); ++count)
     {
@@ -384,6 +424,8 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
             continue;
         }
 
+        bidsAttempted++;
+
         //
         // Calculate our bid
         //
@@ -526,6 +568,13 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
             }
         }
     }
+
+    if (config->Timing)
+    {
+        LOG_INFO("module", "AHBot [{}]: buy total={} query={} setup={} loop={} bids={} candidates={}",
+            _id, fmtElapsed(buyStart), fmtElapsedSince(queryStart, queryEnd),
+            fmtElapsedSince(queryEnd, setupEnd), fmtElapsed(bidLoopStart), bidsAttempted, possibleBids.size());
+    }
 }
 
 // =============================================================================
@@ -534,6 +583,8 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
 
 void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
 {
+    auto sellStart = timingNow();
+
     // Check if disabled
     if (!config->AHBSeller)
         return;
@@ -554,16 +605,26 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     if (!auctionHouse)
         return;
 
-    auctionHouse->Update();
+    // Check if we are clear to proceed. The core prunes this map right after
+    // our hook, so we do not prune here: getNofAuctions() already skips expired
+    // entries, and the dupcache below only counts auctions with a remaining
+    // window of hours anyway.
+    auto countStart = timingNow();
 
-    // Check if we are clear to proceed
     uint32 auctions = getNofAuctions(config, auctionHouse, AHBplayer->GetGUID());
     uint32 items = 0;
+
+    auto countEnd = timingNow();
 
     if (auctions >= maxItems)
     {
         if (config->DebugOutSeller)
             LOG_ERROR("module", "AHBot [{}]: Auctions at or above maximum", _id);
+
+        if (config->Timing)
+            LOG_INFO("module", "AHBot [{}]: sell total={} count={} auctions={} max={} (early exit, at maximum)",
+                _id, fmtElapsed(sellStart), fmtElapsedSince(countStart, countEnd), auctions, maxItems);
+
         return;
     }
 
@@ -597,6 +658,8 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     //
     // Lower values (1-2 hours) allow faster rotation and better equilibrium.
     // Higher values (6+ hours) are more conservative but may cause the bot to stall.
+    auto dupCacheStart = timingNow();
+
     _duplicateCounts.clear();
 
     time_t currentTime = time(nullptr);
@@ -617,6 +680,10 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
             }
         }
     }
+
+    auto dupCacheEnd = timingNow();
+
+    auto binsStart = timingNow();
 
     // Retrieve the configuration for this run
     std::unordered_map<uint32, uint32> maxCounts = {
@@ -700,6 +767,8 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     uint32 binEmpty = 0; // Tracing counter
     uint32 loopBrk  = 0; // Tracing counter
     uint32 err      = 0; // Tracing counter
+
+    auto binsEnd = timingNow();
 
     // Start a transaction outside the loop
     auto trans = CharacterDatabase.BeginTransaction();
@@ -878,7 +947,21 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     }
 
     // Commit the transaction after processing all items
+    auto commitStart = timingNow();
+
     CharacterDatabase.CommitTransaction(trans);
+
+    auto commitEnd = timingNow();
+    auto loopEnd = timingNow();
+
+    if (config->Timing)
+    {
+        LOG_INFO("module", "AHBot [{}]: sell total={} count={} dupcache={} bins={} loop={} commit={} target={} sold={} err={} loopBrk={} binEmpty={}",
+            _id, fmtElapsed(sellStart), fmtElapsedSince(countStart, countEnd),
+            fmtElapsedSince(dupCacheStart, dupCacheEnd), fmtElapsedSince(binsStart, binsEnd),
+            fmtElapsedSince(binsEnd, loopEnd), fmtElapsedSince(commitStart, commitEnd),
+            items, noSold, err, loopBrk, binEmpty);
+    }
 
     if (config->TraceSeller)
     {
@@ -1089,6 +1172,8 @@ uint32 AuctionHouseBot::GetStackDivisor(uint32 quality)
 
 void AuctionHouseBot::Update()
 {
+    auto totalStart  = timingNow();
+
     time_t _newrun = time(NULL);
 
     if (!_allianceConfig && !_hordeConfig && !_neutralConfig)
@@ -1096,15 +1181,27 @@ void AuctionHouseBot::Update()
         return;
     }
 
-    // Prepare for operation
-    std::string accountName = "AuctionHouseBot" + std::to_string(_account);
+    // Prepare for operation. The headless session/player is built once and
+    // reused across ticks: per-tick construction cost nothing after the first
+    // tick, and the fake player's lifetime never crosses a tick boundary.
+    auto sessionStart = timingNow();
 
-    WorldSession _session(_account, std::move(accountName), 0, nullptr, SEC_PLAYER, sWorld->getIntConfig(CONFIG_EXPANSION), 0, LOCALE_enUS, 0, false, false, 0);
+    if (!_player)
+    {
+        std::string accountName = "AuctionHouseBot" + std::to_string(_account);
 
-    Player _AHBplayer(&_session);
-    _AHBplayer.Initialize(_id);
+        _session = new WorldSession(_account, std::move(accountName), 0, nullptr, SEC_PLAYER, sWorld->getIntConfig(CONFIG_EXPANSION), 0, LOCALE_enUS, 0, false, false, 0);
+        _player  = new Player(_session);
+        _player->Initialize(_id);
+    }
 
-    ObjectAccessor::AddObject(&_AHBplayer);
+    ObjectAccessor::AddObject(_player);
+
+    auto sessionEnd = timingNow();
+
+    int processedFaction = _nextFactionToProcess;
+
+    auto bodyStart = timingNow();
 
     switch (_nextFactionToProcess)
     {
@@ -1112,11 +1209,11 @@ void AuctionHouseBot::Update()
             // Alliance
             if (_allianceConfig)
             {
-                Sell(&_AHBplayer, _allianceConfig);
+                Sell(_player, _allianceConfig);
 
                 if (((_newrun - _lastrun_a_sec) >= (_allianceConfig->GetBiddingInterval() * MINUTE)) && (_allianceConfig->GetBidsPerInterval() > 0))
                 {
-                    Buy(&_AHBplayer, _allianceConfig, &_session);
+                    Buy(_player, _allianceConfig, _session);
                     _lastrun_a_sec = _newrun;
                 }
             }
@@ -1125,11 +1222,11 @@ void AuctionHouseBot::Update()
             // Horde
             if (_hordeConfig)
             {
-                Sell(&_AHBplayer, _hordeConfig);
+                Sell(_player, _hordeConfig);
 
                 if (((_newrun - _lastrun_h_sec) >= (_hordeConfig->GetBiddingInterval() * MINUTE)) && (_hordeConfig->GetBidsPerInterval() > 0))
                 {
-                    Buy(&_AHBplayer, _hordeConfig, &_session);
+                    Buy(_player, _hordeConfig, _session);
                     _lastrun_h_sec = _newrun;
                 }
             }
@@ -1138,21 +1235,30 @@ void AuctionHouseBot::Update()
             // Neutral
             if (_neutralConfig)
             {
-                Sell(&_AHBplayer, _neutralConfig);
+                Sell(_player, _neutralConfig);
 
                 if (((_newrun - _lastrun_n_sec) >= (_neutralConfig->GetBiddingInterval() * MINUTE)) && (_neutralConfig->GetBidsPerInterval() > 0))
                 {
-                    Buy(&_AHBplayer, _neutralConfig, &_session);
+                    Buy(_player, _neutralConfig, _session);
                     _lastrun_n_sec = _newrun;
                 }
             }
             break;
     }
 
+    auto bodyEnd = timingNow();
+
     // Update the faction to process next time
     _nextFactionToProcess = (_nextFactionToProcess + 1) % 3;
 
-    ObjectAccessor::RemoveObject(&_AHBplayer);
+    ObjectAccessor::RemoveObject(_player);
+
+    AHBConfig* timingConfig = _allianceConfig ? _allianceConfig : (_hordeConfig ? _hordeConfig : _neutralConfig);
+    if (timingConfig && timingConfig->Timing)
+    {
+        LOG_INFO("module", "AHBot [{}]: tick faction={} total={} session={} body={}",
+            _id, processedFaction, fmtElapsed(totalStart), fmtElapsedSince(sessionStart, sessionEnd), fmtElapsedSince(bodyStart, bodyEnd));
+    }
 }
 
 

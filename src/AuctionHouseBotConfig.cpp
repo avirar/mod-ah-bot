@@ -209,6 +209,7 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     DebugOutFilters                = conf->DebugOutFilters;
     DebugOutBuyer                  = conf->DebugOutBuyer;
     DebugOutSeller                 = conf->DebugOutSeller;
+    Timing                         = conf->Timing;
     TraceSeller                    = conf->TraceSeller;
     TraceBuyer                     = conf->TraceBuyer;
     AHBSeller                      = conf->AHBSeller;
@@ -419,6 +420,7 @@ void AHBConfig::Reset()
     DebugOutFilters                = false;
     DebugOutBuyer                  = false;
     DebugOutSeller                 = false;
+    Timing                         = false;
 
     TraceSeller                    = false;
     TraceBuyer                     = false;
@@ -1833,6 +1835,8 @@ void AHBConfig::InitializeFromFile()
     DebugOutFilters                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DEBUG_FILTERS", false);
     DebugOutBuyer                  = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DEBUG_BUYER"  , false);
     DebugOutSeller                 = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DEBUG_SELLER" , false);
+
+    Timing                         = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.Timing"       , false);
 
     TraceSeller                    = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.TRACE_SELLER" , false);
     TraceBuyer                     = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.TRACE_BUYER"  , false);

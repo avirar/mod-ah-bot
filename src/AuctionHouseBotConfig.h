@@ -192,6 +192,12 @@ public:
     bool   DebugOutSeller;
 
     //
+    // Timing
+    //
+
+    bool   Timing;
+
+    //
     // Tracing
     //
 

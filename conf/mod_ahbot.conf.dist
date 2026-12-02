@@ -28,6 +28,14 @@
 #        Enable/Disable Debugging output from seller
 #    Default 0 (disabled)
 #
+#    AuctionHouseBot.Timing
+#        Enable/Disable per-step timing logs. When enabled, every bot update, sell
+#        and buy cycle logs its per-step duration in milliseconds with three
+#        decimals (e.g. "12.345 ms"), so the cost of each phase (session creation,
+#        prune, count, duplicate cache, item creation, commit, bid scan, bids)
+#        can be compared. One line per phase per bot, roughly every minute.
+#    Default 0 (disabled)
+#
 #    AuctionHouseBot.TRACE_SELLER
 #        Enable/Disable tracing for the sold items
 #    Default 0 (disabled)
@@ -129,6 +137,7 @@ AuctionHouseBot.DEBUG_CONFIG = 0
 AuctionHouseBot.DEBUG_FILTERS = 0
 AuctionHouseBot.DEBUG_BUYER = 0
 AuctionHouseBot.DEBUG_SELLER = 0
+AuctionHouseBot.Timing = 0
 AuctionHouseBot.TRACE_SELLER = 0
 AuctionHouseBot.TRACE_BUYER = 0
 

@@ -53,6 +53,13 @@ private:
     // Cache for duplicate item counts (optimization)
     std::unordered_map<uint32, uint32> _duplicateCounts;
 
+    // Cached headless session/player, created lazily on first tick instead of
+    // per-tick so the (few-ms) construction cost only happens once per bot.
+    // The ObjectAccessor insert/remove stays per-tick so the fake player is
+    // not registered in the global maps between ticks.
+    WorldSession* _session = nullptr;
+    Player*       _player  = nullptr;
+
     //
     // Main operations
     //
