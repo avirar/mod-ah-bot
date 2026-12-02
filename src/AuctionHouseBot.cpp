@@ -281,7 +281,7 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
 
     uint32 bidsAttempted = 0;
 
-    for (uint32 count = 1; count <= config->GetBidsPerInterval(); ++count)
+    for (uint32 count = 1; count <= config->GetBidsPerInterval() && !possibleBids.empty(); ++count)
     {
         //
         // Choose a random auction from possible auctions
@@ -298,7 +298,7 @@ void AuctionHouseBot::Buy(Player* AHBplayer, AHBConfig* config, WorldSession* se
         // Prevent to bid again on the same auction
         //
 
-        possibleBids.erase(randBid);
+        possibleBids.erase(it);
 
         if (!auction)
         {
