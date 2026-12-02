@@ -37,6 +37,7 @@
 #define AHB_PURPLE_TG  4
 #define AHB_ORANGE_TG  5
 #define AHB_YELLOW_TG  6
+#define AHB_HEIRLOOM_TG 14
 
 #define AHB_GREY_I     7
 #define AHB_WHITE_I    8
@@ -45,6 +46,7 @@
 #define AHB_PURPLE_I   11
 #define AHB_ORANGE_I   12
 #define AHB_YELLOW_I   13
+#define AHB_HEIRLOOM_I 15
 
 class AHBConfig
 {
@@ -154,6 +156,7 @@ private:
     uint32 purpleTGoods;
     uint32 orangeTGoods;
     uint32 yellowTGoods;
+    uint32 heirloomTGoods;
 
     uint32 greyItems;
     uint32 whiteItems;
@@ -162,6 +165,7 @@ private:
     uint32 purpleItems;
     uint32 orangeItems;
     uint32 yellowItems;
+    uint32 heirloomItems;
 
     // 
     // Per-item statistics
@@ -208,82 +212,21 @@ public:
     bool   ConsiderOnlyBotAuctions;
     uint32 ItemsPerCycle;
 
-    //
-    // Filters
-    //
-
-    bool   Vendor_Items;
-    bool   Loot_Items;
-    bool   Other_Items;
-    bool   Vendor_TGs;
-    bool   Loot_TGs;
-    bool   Other_TGs;
-    bool   Profession_Items;
-
-    bool   No_Bind;
-    bool   Bind_When_Picked_Up;
-    bool   Bind_When_Equipped;
-    bool   Bind_When_Use;
-    bool   Bind_Quest_Item;
-
     uint32 DuplicatesCount;
     uint32 DuplicatesTimeWindow;
     uint32 ElapsingTimeClass;
 
     bool   DivisibleStacks;
-    bool   DisablePermEnchant;
-    bool   DisableConjured;
-    bool   DisableGems;
-    bool   DisableMoney;
-    bool   DisableMoneyLoot;
-    bool   DisableLootable;
-    bool   DisableKeys;
-    bool   DisableDuration;
-    bool   DisableBOP_Or_Quest_NoReqLevel;
-
-    bool   DisableWarriorItems;
-    bool   DisablePaladinItems;
-    bool   DisableHunterItems;
-    bool   DisableRogueItems;
-    bool   DisablePriestItems;
-    bool   DisableDKItems;
-    bool   DisableShamanItems;
-    bool   DisableMageItems;
-    bool   DisableWarlockItems;
-    bool   DisableUnusedClassItems;
-    bool   DisableDruidItems;
-
-    uint32 DisableItemsBelowLevel;
-    uint32 DisableItemsAboveLevel;
-
-    uint32 DisableTGsBelowLevel;
-    uint32 DisableTGsAboveLevel;
-
-    uint32 DisableItemsBelowGUID;
-    uint32 DisableItemsAboveGUID;
-
-    uint32 DisableTGsBelowGUID;
-    uint32 DisableTGsAboveGUID;
-
-    uint32 DisableItemsBelowReqLevel;
-    uint32 DisableItemsAboveReqLevel;
-
-    uint32 DisableTGsBelowReqLevel;
-    uint32 DisableTGsAboveReqLevel;
-
-    uint32 DisableItemsBelowReqSkillRank;
-    uint32 DisableItemsAboveReqSkillRank;
-
-    uint32 DisableTGsBelowReqSkillRank;
-    uint32 DisableTGsAboveReqSkillRank;
 
     //
-    // Items validity for selling purposes
+    // Attainable item sources for the seller
     //
 
     std::set<uint32> NpcItems;
     std::set<uint32> LootItems;
-    std::set<uint32> DisableItemStore;
+    std::set<uint32> ProfessionItems;
+    std::set<uint32> QuestItemItems;
+    std::set<uint32> AchievementItems;
     std::set<uint32> SellerWhiteList;
 
     //
@@ -297,6 +240,7 @@ public:
     std::vector<uint32> PurpleTradeGoodsBin;
     std::vector<uint32> OrangeTradeGoodsBin;
     std::vector<uint32> YellowTradeGoodsBin;
+    std::vector<uint32> HeirloomTradeGoodsBin;
 
     //
     // Bins for items
@@ -309,6 +253,7 @@ public:
     std::vector<uint32> PurpleItemsBin;
     std::vector<uint32> OrangeItemsBin;
     std::vector<uint32> YellowItemsBin;
+    std::vector<uint32> HeirloomItemsBin;
 
     //
     // Sets for bins
@@ -322,7 +267,8 @@ public:
     std::unordered_set<uint32> PurpleTradeGoodsSet;
     std::unordered_set<uint32> OrangeTradeGoodsSet;
     std::unordered_set<uint32> YellowTradeGoodsSet;
-    
+    std::unordered_set<uint32> HeirloomTradeGoodsSet;
+
     // Sets for items
     std::unordered_set<uint32> GreyItemsSet;
     std::unordered_set<uint32> WhiteItemsSet;
@@ -331,6 +277,7 @@ public:
     std::unordered_set<uint32> PurpleItemsSet;
     std::unordered_set<uint32> OrangeItemsSet;
     std::unordered_set<uint32> YellowItemsSet;
+    std::unordered_set<uint32> HeirloomItemsSet;
 
 
     //

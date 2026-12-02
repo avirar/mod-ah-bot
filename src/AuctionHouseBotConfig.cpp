@@ -33,6 +33,18 @@
 
 using namespace std;
 
+//
+// Maps a (class, quality) pair to a bin index (TG bins: 0..6 + 14, Items bins: 7..13 + 15).
+// Quality is not bound by ITEM_QUALITY_ARTIFACT anymore: heirloom (max quality) is supported.
+//
+static uint32 AHBBinIndexForQuality(uint32 cls, uint32 quality)
+{
+    bool tg = cls == ITEM_CLASS_TRADE_GOODS;
+    if (quality == ITEM_QUALITY_HEIRLOOM)
+        return tg ? AHB_HEIRLOOM_TG : AHB_HEIRLOOM_I;
+    return tg ? quality : quality + 7;
+}
+
 AHBConfig::AHBConfig()
 {
     Reset();
@@ -206,57 +218,10 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     ConsiderOnlyBotAuctions        = conf->ConsiderOnlyBotAuctions;
     SellZeroPriceItems             = conf->SellZeroPriceItems;
     ItemsPerCycle                  = conf->ItemsPerCycle;
-    Vendor_Items                   = conf->Vendor_Items;
-    Loot_Items                     = conf->Loot_Items;
-    Other_Items                    = conf->Other_Items;
-    Vendor_TGs                     = conf->Vendor_TGs;
-    Loot_TGs                       = conf->Loot_TGs;
-    Other_TGs                      = conf->Other_TGs;
-    Profession_Items               = conf->Profession_Items;
-    No_Bind                        = conf->No_Bind;
-    Bind_When_Picked_Up            = conf->Bind_When_Picked_Up;
-    Bind_When_Equipped             = conf->Bind_When_Equipped;
-    Bind_When_Use                  = conf->Bind_When_Use;
-    Bind_Quest_Item                = conf->Bind_Quest_Item;
     DuplicatesCount                = conf->DuplicatesCount;
     ElapsingTimeClass              = conf->ElapsingTimeClass;
     DivisibleStacks                = conf->DivisibleStacks;
-    DisablePermEnchant             = conf->DisablePermEnchant;
-    DisableConjured                = conf->DisableConjured;
-    DisableGems                    = conf->DisableGems;
-    DisableMoney                   = conf->DisableMoney;
-    DisableMoneyLoot               = conf->DisableMoneyLoot;
-    DisableLootable                = conf->DisableLootable;
-    DisableKeys                    = conf->DisableKeys;
-    DisableDuration                = conf->DisableDuration;
-    DisableBOP_Or_Quest_NoReqLevel = conf->DisableBOP_Or_Quest_NoReqLevel;
-    DisableWarriorItems            = conf->DisableWarriorItems;
-    DisablePaladinItems            = conf->DisablePaladinItems;
-    DisableHunterItems             = conf->DisableHunterItems;
-    DisableRogueItems              = conf->DisableRogueItems;
-    DisablePriestItems             = conf->DisablePriestItems;
-    DisableDKItems                 = conf->DisableDKItems;
-    DisableShamanItems             = conf->DisableShamanItems;
-    DisableMageItems               = conf->DisableMageItems;
-    DisableWarlockItems            = conf->DisableWarlockItems;
-    DisableUnusedClassItems        = conf->DisableUnusedClassItems;
-    DisableDruidItems              = conf->DisableDruidItems;
-    DisableItemsBelowLevel         = conf->DisableItemsBelowLevel;
-    DisableItemsAboveLevel         = conf->DisableItemsAboveLevel;
-    DisableTGsBelowLevel           = conf->DisableTGsBelowLevel;
-    DisableTGsAboveLevel           = conf->DisableTGsAboveLevel;
-    DisableItemsBelowGUID          = conf->DisableItemsBelowGUID;
-    DisableItemsAboveGUID          = conf->DisableItemsAboveGUID;
-    DisableTGsBelowGUID            = conf->DisableTGsBelowGUID;
-    DisableTGsAboveGUID            = conf->DisableTGsAboveGUID;
-    DisableItemsBelowReqLevel      = conf->DisableItemsBelowReqLevel;
-    DisableItemsAboveReqLevel      = conf->DisableItemsAboveReqLevel;
-    DisableTGsBelowReqLevel        = conf->DisableTGsBelowReqLevel;
-    DisableTGsAboveReqLevel        = conf->DisableTGsAboveReqLevel;
-    DisableItemsBelowReqSkillRank  = conf->DisableItemsBelowReqSkillRank;
-    DisableItemsAboveReqSkillRank  = conf->DisableItemsAboveReqSkillRank;
-    DisableTGsBelowReqSkillRank    = conf->DisableTGsBelowReqSkillRank;
-    DisableTGsAboveReqSkillRank    = conf->DisableTGsAboveReqSkillRank;
+
 
     //
     // Copy the sets
@@ -274,10 +239,22 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
         LootItems.insert(id);
     }
 
-    DisableItemStore.clear();
-    for (uint32 id: conf->DisableItemStore)
+    ProfessionItems.clear();
+    for (uint32 id: conf->ProfessionItems)
     {
-        DisableItemStore.insert(id);
+        ProfessionItems.insert(id);
+    }
+
+    QuestItemItems.clear();
+    for (uint32 id: conf->QuestItemItems)
+    {
+        QuestItemItems.insert(id);
+    }
+
+    AchievementItems.clear();
+    for (uint32 id: conf->AchievementItems)
+    {
+        AchievementItems.insert(id);
     }
 
     SellerWhiteList.clear();
@@ -297,7 +274,8 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     PurpleTradeGoodsBin = conf->PurpleTradeGoodsBin;
     OrangeTradeGoodsBin = conf->OrangeTradeGoodsBin;
     YellowTradeGoodsBin = conf->YellowTradeGoodsBin;
-    
+    HeirloomTradeGoodsBin = conf->HeirloomTradeGoodsBin;
+
     //
     // Bins for items
     //
@@ -309,6 +287,7 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     PurpleItemsBin = conf->PurpleItemsBin;
     OrangeItemsBin = conf->OrangeItemsBin;
     YellowItemsBin = conf->YellowItemsBin;
+    HeirloomItemsBin = conf->HeirloomItemsBin;
 
 }
 
@@ -420,6 +399,7 @@ void AHBConfig::Reset()
     purpleTGoods                   = 0;
     orangeTGoods                   = 0;
     yellowTGoods                   = 0;
+    heirloomTGoods                 = 0;
 
     greyItems                      = 0;
     whiteItems                     = 0;
@@ -428,6 +408,7 @@ void AHBConfig::Reset()
     purpleItems                    = 0;
     orangeItems                    = 0;
     yellowItems                    = 0;
+    heirloomItems                  = 0;
 
     //
     // Public properties
@@ -452,61 +433,9 @@ void AHBConfig::Reset()
     SellZeroPriceItems             = false;
     ItemsPerCycle                  = 200;
 
-    Vendor_Items                   = false;
-    Loot_Items                     = true;
-    Other_Items                    = false;
-    Vendor_TGs                     = false;
-    Loot_TGs                       = true;
-    Other_TGs                      = false;
-    Profession_Items               = false;
-
-    No_Bind                        = true;
-    Bind_When_Picked_Up            = true;
-    Bind_When_Equipped             = false;
-    Bind_When_Use                  = false;
-    Bind_Quest_Item                = false;
     DuplicatesCount                = 0;
     ElapsingTimeClass              = 1;
     DivisibleStacks                = false;
-
-    DisablePermEnchant             = false;
-    DisableConjured                = false;
-    DisableGems                    = false;
-    DisableMoney                   = false;
-    DisableMoneyLoot               = false;
-    DisableLootable                = false;
-    DisableKeys                    = false;
-    DisableDuration                = false;
-    DisableBOP_Or_Quest_NoReqLevel = false;
-
-    DisableWarriorItems            = false;
-    DisablePaladinItems            = false;
-    DisableHunterItems             = false;
-    DisableRogueItems              = false;
-    DisablePriestItems             = false;
-    DisableDKItems                 = false;
-    DisableShamanItems             = false;
-    DisableMageItems               = false;
-    DisableWarlockItems            = false;
-    DisableUnusedClassItems        = false;
-    DisableDruidItems              = false;
-
-    DisableItemsBelowLevel         = false;
-    DisableItemsAboveLevel         = false;
-    DisableTGsBelowLevel           = false;
-    DisableTGsAboveLevel           = false;
-    DisableItemsBelowGUID          = false;
-    DisableItemsAboveGUID          = false;
-    DisableTGsBelowGUID            = false;
-    DisableTGsAboveGUID            = false;
-    DisableItemsBelowReqLevel      = false;
-    DisableItemsAboveReqLevel      = false;
-    DisableTGsBelowReqLevel        = false;
-    DisableTGsAboveReqLevel        = false;
-    DisableItemsBelowReqSkillRank  = false;
-    DisableItemsAboveReqSkillRank  = false;
-    DisableTGsBelowReqSkillRank    = false;
-    DisableTGsAboveReqSkillRank    = false;
 
     //
     // Sets
@@ -514,8 +443,9 @@ void AHBConfig::Reset()
 
     NpcItems.clear();
     LootItems.clear();
-
-    DisableItemStore.clear();
+    ProfessionItems.clear();
+    QuestItemItems.clear();
+    AchievementItems.clear();
     SellerWhiteList.clear();
 
     GreyTradeGoodsBin.clear();
@@ -525,6 +455,7 @@ void AHBConfig::Reset()
     PurpleTradeGoodsBin.clear();
     OrangeTradeGoodsBin.clear();
     YellowTradeGoodsBin.clear();
+    HeirloomTradeGoodsBin.clear();
 
     GreyItemsBin.clear();
     WhiteItemsBin.clear();
@@ -533,6 +464,7 @@ void AHBConfig::Reset()
     PurpleItemsBin.clear();
     OrangeItemsBin.clear();
     YellowItemsBin.clear();
+    HeirloomItemsBin.clear();
 
     GreyTradeGoodsSet.clear();
     WhiteTradeGoodsSet.clear();
@@ -541,6 +473,7 @@ void AHBConfig::Reset()
     PurpleTradeGoodsSet.clear();
     OrangeTradeGoodsSet.clear();
     YellowTradeGoodsSet.clear();
+    HeirloomTradeGoodsSet.clear();
 
     GreyItemsSet.clear();
     WhiteItemsSet.clear();
@@ -549,6 +482,7 @@ void AHBConfig::Reset()
     PurpleItemsSet.clear();
     OrangeItemsSet.clear();
     YellowItemsSet.clear();
+    HeirloomItemsSet.clear();
 
 
     itemsCount.clear();
@@ -704,6 +638,10 @@ uint32 AHBConfig::GetPercentages(uint32 color)
         return percentYellowTradeGoods;
         break;
 
+    case AHB_HEIRLOOM_TG:
+        return percentYellowTradeGoods;
+        break;
+
     case AHB_GREY_I:
         return percentGreyItems;
         break;
@@ -729,6 +667,10 @@ uint32 AHBConfig::GetPercentages(uint32 color)
         break;
 
     case AHB_YELLOW_I:
+        return percentYellowItems;
+        break;
+
+    case AHB_HEIRLOOM_I:
         return percentYellowItems;
         break;
 
@@ -767,6 +709,7 @@ void AHBConfig::SetMinPrice(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         minPriceYellow = value;
         break;
 
@@ -888,6 +831,7 @@ uint32 AHBConfig::GetMinPrice(uint32 color)
     }
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
     {
         if (minPriceYellow == 0)
         {
@@ -939,6 +883,7 @@ void AHBConfig::SetMaxPrice(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         maxPriceYellow = value;
         break;
 
@@ -1036,6 +981,7 @@ uint32 AHBConfig::GetMaxPrice(uint32 color)
     }
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
     {
         if (maxPriceYellow == 0)
         {
@@ -1084,6 +1030,7 @@ void AHBConfig::SetMinBidPrice(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         minBidPriceYellow = value;
         break;
 
@@ -1181,6 +1128,7 @@ uint32 AHBConfig::GetMinBidPrice(uint32 color)
     }
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
     {
         if (minBidPriceYellow > 100)
         {
@@ -1228,6 +1176,7 @@ void AHBConfig::SetMaxBidPrice(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         maxBidPriceYellow = value;
         break;
 
@@ -1325,6 +1274,7 @@ uint32 AHBConfig::GetMaxBidPrice(uint32 color)
     }
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
     {
         if (maxBidPriceYellow > 100)
         {
@@ -1372,6 +1322,7 @@ void AHBConfig::SetMaxStack(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         maxStackYellow = value;
         break;
 
@@ -1391,6 +1342,7 @@ uint32 AHBConfig::GetMaxStack(uint32 quality)
         case ITEM_QUALITY_EPIC:      return maxStackPurple;
         case ITEM_QUALITY_LEGENDARY: return maxStackOrange;
         case ITEM_QUALITY_ARTIFACT:  return maxStackYellow;
+        case ITEM_QUALITY_HEIRLOOM:  return maxStackYellow;
         default:                     return 1;
     }
 }
@@ -1425,6 +1377,7 @@ void AHBConfig::SetBuyerPrice(uint32 color, uint32 value)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         buyerPriceYellow = value;
         break;
 
@@ -1462,6 +1415,7 @@ uint32 AHBConfig::GetBuyerPrice(uint32 color)
         break;
 
     case AHB_YELLOW:
+    case AHB_HEIRLOOM:
         return buyerPriceYellow;
         break;
 
@@ -1546,6 +1500,7 @@ uint32 AHBConfig::GetMaximum(uint32 color)
         case AHB_PURPLE_TG: return purpletgp;
         case AHB_ORANGE_TG: return orangetgp;
         case AHB_YELLOW_TG: return yellowtgp;
+        case AHB_HEIRLOOM_TG: return yellowtgp;
 
         case AHB_GREY_I:    return greyip;
         case AHB_WHITE_I:   return whiteip;
@@ -1554,6 +1509,7 @@ uint32 AHBConfig::GetMaximum(uint32 color)
         case AHB_PURPLE_I:  return purpleip;
         case AHB_ORANGE_I:  return orangeip;
         case AHB_YELLOW_I:  return yellowip;
+        case AHB_HEIRLOOM_I: return yellowip;
 
         default:            return 0;
     }
@@ -1561,16 +1517,7 @@ uint32 AHBConfig::GetMaximum(uint32 color)
 
 void AHBConfig::DecItemCounts(uint32 Class, uint32 Quality)
 {
-    switch (Class)
-    {
-    case ITEM_CLASS_TRADE_GOODS:
-        DecItemCounts(Quality);
-        break;
-
-    default:
-        DecItemCounts(Quality + 7);
-        break;
-    }
+    DecItemCounts(AHBBinIndexForQuality(Class, Quality));
 }
 
 void AHBConfig::DecItemCounts(uint32 color)
@@ -1605,6 +1552,10 @@ void AHBConfig::DecItemCounts(uint32 color)
         --yellowTGoods;
         break;
 
+    case AHB_HEIRLOOM_TG:
+        --heirloomTGoods;
+        break;
+
     case AHB_GREY_I:
         --greyItems;
         break;
@@ -1633,6 +1584,10 @@ void AHBConfig::DecItemCounts(uint32 color)
         --yellowItems;
         break;
 
+    case AHB_HEIRLOOM_I:
+        --heirloomItems;
+        break;
+
     default:
         break;
     }
@@ -1640,16 +1595,7 @@ void AHBConfig::DecItemCounts(uint32 color)
 
 void AHBConfig::IncItemCounts(uint32 Class, uint32 Quality)
 {
-    switch (Class)
-    {
-    case ITEM_CLASS_TRADE_GOODS:
-        IncItemCounts(Quality);
-        break;
-
-    default:
-        IncItemCounts(Quality + 7);
-        break;
-    }
+    IncItemCounts(AHBBinIndexForQuality(Class, Quality));
 }
 
 void AHBConfig::IncItemCounts(uint32 color)
@@ -1684,6 +1630,10 @@ void AHBConfig::IncItemCounts(uint32 color)
         ++yellowTGoods;
         break;
 
+    case AHB_HEIRLOOM_TG:
+        ++heirloomTGoods;
+        break;
+
     case AHB_GREY_I:
         ++greyItems;
         break;
@@ -1712,6 +1662,10 @@ void AHBConfig::IncItemCounts(uint32 color)
         ++yellowItems;
         break;
 
+    case AHB_HEIRLOOM_I:
+        ++heirloomItems;
+        break;
+
     default:
         break;
     }
@@ -1726,6 +1680,7 @@ void AHBConfig::ResetItemCounts()
     purpleTGoods = 0;
     orangeTGoods = 0;
     yellowTGoods = 0;
+    heirloomTGoods = 0;
 
     greyItems    = 0;
     whiteItems   = 0;
@@ -1734,6 +1689,7 @@ void AHBConfig::ResetItemCounts()
     purpleItems  = 0;
     orangeItems  = 0;
     yellowItems  = 0;
+    heirloomItems  = 0;
 }
 
 uint32 AHBConfig::TotalItemCounts()
@@ -1746,6 +1702,7 @@ uint32 AHBConfig::TotalItemCounts()
         purpleTGoods +
         orangeTGoods +
         yellowTGoods +
+        heirloomTGoods +
 
         greyItems +
         whiteItems +
@@ -1753,7 +1710,8 @@ uint32 AHBConfig::TotalItemCounts()
         blueItems +
         purpleItems +
         orangeItems +
-        yellowItems);
+        yellowItems +
+        heirloomItems);
 }
 
 uint32 AHBConfig::GetItemCounts(uint32 color)
@@ -1767,6 +1725,7 @@ uint32 AHBConfig::GetItemCounts(uint32 color)
         case AHB_PURPLE_TG: return purpleTGoods;
         case AHB_ORANGE_TG: return orangeTGoods;
         case AHB_YELLOW_TG: return yellowTGoods;
+        case AHB_HEIRLOOM_TG: return heirloomTGoods;
 
         case AHB_GREY_I:    return greyItems;
         case AHB_WHITE_I:   return whiteItems;
@@ -1775,6 +1734,7 @@ uint32 AHBConfig::GetItemCounts(uint32 color)
         case AHB_PURPLE_I:  return purpleItems;
         case AHB_ORANGE_I:  return orangeItems;
         case AHB_YELLOW_I:  return yellowItems;
+        case AHB_HEIRLOOM_I: return heirloomItems;
 
         default:            return 0;
     }
@@ -1892,82 +1852,11 @@ void AHBConfig::InitializeFromFile()
     ItemsPerCycle                  = sConfigMgr->GetOption<uint32>("AuctionHouseBot.ItemsPerCycle"          , 200);
 
     //
-    // Flags: item types
+    // Attainable item sources: all item types are included (attainable sources are
+    // loaded from SQL in InitializeFromSql)
     //
 
-    Vendor_Items                   = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.VendorItems"      , false);
-    Loot_Items                     = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.LootItems"        , true);
-    Other_Items                    = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.OtherItems"       , false);
-    Vendor_TGs                     = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.VendorTradeGoods" , false);
-    Loot_TGs                       = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.LootTradeGoods"   , true);
-    Other_TGs                      = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.OtherTradeGoods"  , false);
-    Profession_Items               = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.ProfessionItems"  , false);
-
     //
-    // Flags: items binding
-    //
-
-    No_Bind                        = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.No_Bind"             , true);
-    Bind_When_Picked_Up            = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.Bind_When_Picked_Up" , false);
-    Bind_When_Equipped             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.Bind_When_Equipped"  , true);
-    Bind_When_Use                  = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.Bind_When_Use"       , true);
-    Bind_Quest_Item                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.Bind_Quest_Item"     , false);
-
-    //
-    // Flags: misc
-    //
-
-    DisableConjured                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableConjured"               , false);
-    DisableGems                    = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableGems"                   , false);
-    DisableMoney                   = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableMoney"                  , false);
-    DisableMoneyLoot               = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableMoneyLoot"              , false);
-    DisableLootable                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableLootable"               , false);
-    DisableKeys                    = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableKeys"                   , false);
-    DisableDuration                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableDuration"               , false);
-    DisableBOP_Or_Quest_NoReqLevel = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableBOP_Or_Quest_NoReqLevel", false);
-
-    //
-    // Flags: items per class
-    //
-
-    DisableWarriorItems            = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableWarriorItems"    , false);
-    DisablePaladinItems            = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisablePaladinItems"    , false);
-    DisableHunterItems             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableHunterItems"     , false);
-    DisableRogueItems              = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableRogueItems"      , false);
-    DisablePriestItems             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisablePriestItems"     , false);
-    DisableDKItems                 = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableDKItems"         , false);
-    DisableShamanItems             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableShamanItems"     , false);
-    DisableMageItems               = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableMageItems"       , false);
-    DisableWarlockItems            = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableWarlockItems"    , false);
-    DisableUnusedClassItems        = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableUnusedClassItems", false);
-    DisableDruidItems              = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.DisableDruidItems"      , false);
-
-    //
-    // Items level and skills
-    //
-
-    DisableItemsBelowLevel         = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsBelowLevel"       , 0);
-    DisableItemsAboveLevel         = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsAboveLevel"       , 0);
-    DisableItemsBelowGUID          = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsBelowGUID"        , 0);
-    DisableItemsAboveGUID          = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsAboveGUID"        , 0);
-    DisableItemsBelowReqLevel      = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsBelowReqLevel"    , 0);
-    DisableItemsAboveReqLevel      = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsAboveReqLevel"    , 0);
-    DisableItemsBelowReqSkillRank  = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsBelowReqSkillRank", 0);
-    DisableItemsAboveReqSkillRank  = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableItemsAboveReqSkillRank", 0);
-
-    //
-    // Trade goods level and skills
-    //
-
-    DisableTGsBelowLevel           = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsBelowLevel"       , 0);
-    DisableTGsAboveLevel           = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsAboveLevel"       , 0);
-    DisableTGsBelowGUID            = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsBelowGUID"        , 0);
-    DisableTGsAboveGUID            = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsAboveGUID"        , 0);
-    DisableTGsBelowReqLevel        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsBelowReqLevel"    , 0);
-    DisableTGsAboveReqLevel        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsAboveReqLevel"    , 0);
-    DisableTGsBelowReqSkillRank    = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsBelowReqSkillRank", 0);
-    DisableTGsAboveReqSkillRank    = sConfigMgr->GetOption<uint32>("AuctionHouseBot.DisableTGsAboveReqSkillRank", 0);
-
     //
     // Whitelists
     //
@@ -2239,6 +2128,18 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
                         }
 
                         break;
+
+                    case AHB_HEIRLOOM:
+                        if (prototype->Class == ITEM_CLASS_TRADE_GOODS)
+                        {
+                            IncItemCounts(AHB_HEIRLOOM_TG);
+                        }
+                        else
+                        {
+                            IncItemCounts(AHB_HEIRLOOM_I);
+                        }
+
+                        break;
                     }
                 }
             }
@@ -2255,6 +2156,7 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
         LOG_INFO("module", "    Purple Trade Goods {}", GetItemCounts(AHB_PURPLE_TG));
         LOG_INFO("module", "    Orange Trade Goods {}", GetItemCounts(AHB_ORANGE_TG));
         LOG_INFO("module", "    Yellow Trade Goods {}", GetItemCounts(AHB_YELLOW_TG));
+        LOG_INFO("module", "    Heirloom Trade Goods {}", GetItemCounts(AHB_HEIRLOOM_TG));
         LOG_INFO("module", "    Grey   Items       {}", GetItemCounts(AHB_GREY_I));
         LOG_INFO("module", "    White  Items       {}", GetItemCounts(AHB_WHITE_I));
         LOG_INFO("module", "    Green  Items       {}", GetItemCounts(AHB_GREEN_I));
@@ -2262,6 +2164,7 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
         LOG_INFO("module", "    Purple Items       {}", GetItemCounts(AHB_PURPLE_I));
         LOG_INFO("module", "    Orange Items       {}", GetItemCounts(AHB_ORANGE_I));
         LOG_INFO("module", "    Yellow Items       {}", GetItemCounts(AHB_YELLOW_I));
+        LOG_INFO("module", "    Heirloom Items     {}", GetItemCounts(AHB_HEIRLOOM_I));
     }
 
     //
@@ -2302,28 +2205,6 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
         LOG_INFO("module", "buyerBidsPerInterval    = {}", GetBidsPerInterval());
     }
 
-    //
-    // Reload the list of disabled items
-    //
-
-    DisableItemStore.clear();
-
-    QueryResult result = WorldDatabase.Query("SELECT item FROM mod_auctionhousebot_disabled_items");
-
-    if (result)
-    {
-        do
-        {
-            Field* fields = result->Fetch();
-            DisableItemStore.insert(fields[0].Get<uint32>());
-        } while (result->NextRow());
-    }
-
-    if (DebugOutConfig)
-    {
-        LOG_INFO("module", "Loaded {} items from the disabled item store", uint32(DisableItemStore.size()));
-    }
-
     // 
     // Reload the list of npc items
     // 
@@ -2360,17 +2241,23 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
 
     LootItems.clear();
 
+    // Rows with reference != 0 fire the referenced loot template instead of the
+    // row's own item (LootTemplate::Process -> Referenced->Process), so they never
+    // materialize their own item. Only count rows that drop their own item.
     QueryResult itemsResults = WorldDatabase.Query(
-        "SELECT item FROM creature_loot_template      UNION "
-        "SELECT item FROM reference_loot_template     UNION "
-        "SELECT item FROM disenchant_loot_template    UNION "
-        "SELECT item FROM fishing_loot_template       UNION "
-        "SELECT item FROM gameobject_loot_template    UNION "
-        "SELECT item FROM item_loot_template          UNION "
-        "SELECT item FROM milling_loot_template       UNION "
-        "SELECT item FROM pickpocketing_loot_template UNION "
-        "SELECT item FROM prospecting_loot_template   UNION "
-        "SELECT item FROM skinning_loot_template");
+        "SELECT item FROM creature_loot_template      WHERE reference = 0 UNION "
+        "SELECT item FROM reference_loot_template     WHERE reference = 0 UNION "
+        "SELECT item FROM disenchant_loot_template    WHERE reference = 0 UNION "
+        "SELECT item FROM fishing_loot_template       WHERE reference = 0 UNION "
+        "SELECT item FROM gameobject_loot_template    WHERE reference = 0 UNION "
+        "SELECT item FROM item_loot_template          WHERE reference = 0 UNION "
+        "SELECT item FROM milling_loot_template       WHERE reference = 0 UNION "
+        "SELECT item FROM pickpocketing_loot_template WHERE reference = 0 UNION "
+        "SELECT item FROM prospecting_loot_template   WHERE reference = 0 UNION "
+        "SELECT item FROM skinning_loot_template       WHERE reference = 0 UNION "
+        "SELECT item FROM player_loot_template         WHERE reference = 0 UNION "
+        "SELECT item FROM mail_loot_template           WHERE reference = 0 UNION "
+        "SELECT item FROM spell_loot_template          WHERE reference = 0");
 
     if (itemsResults)
     {
@@ -2390,782 +2277,227 @@ void AHBConfig::InitializeFromSql(std::set<uint32> botsIds)
     }
 
     //
-    // Include profession items
+    // Include profession items (3,660 rows from the profession-visuals DB)
     //
 
-    if (Profession_Items)
-    {
-        itemsResults = WorldDatabase.Query(
-            "SELECT item FROM auctionhousebot_professionItems");
+    itemsResults = WorldDatabase.Query(
+        "SELECT item FROM auctionhousebot_professionItems");
 
-        if (itemsResults)
+    if (itemsResults)
+    {
+        do
         {
-            do
-            {
-                Field* fields = itemsResults->Fetch();
-                uint32 item   = fields[0].Get<uint32>();
-                
-                if(LootItems.find(item) == LootItems.end())
-                {
-                    LootItems.insert(fields[0].Get<uint32>());
-                }
-            } while (itemsResults->NextRow());
-        }
+            Field* fields = itemsResults->Fetch();
+            ProfessionItems.insert(fields[0].Get<uint32>());
+        } while (itemsResults->NextRow());
+    }
+
+    //
+    // Include quest reward items (RewardItem1-4, RewardChoiceItemID1-6, ItemDrop1-4)
+    //
+
+    itemsResults = WorldDatabase.Query(
+        "SELECT DISTINCT RewardItem1 FROM quest_template WHERE RewardItem1 > 0 "
+        "UNION SELECT DISTINCT RewardItem2 FROM quest_template WHERE RewardItem2 > 0 "
+        "UNION SELECT DISTINCT RewardItem3 FROM quest_template WHERE RewardItem3 > 0 "
+        "UNION SELECT DISTINCT RewardItem4 FROM quest_template WHERE RewardItem4 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID1 FROM quest_template WHERE RewardChoiceItemID1 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID2 FROM quest_template WHERE RewardChoiceItemID2 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID3 FROM quest_template WHERE RewardChoiceItemID3 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID4 FROM quest_template WHERE RewardChoiceItemID4 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID5 FROM quest_template WHERE RewardChoiceItemID5 > 0 "
+        "UNION SELECT DISTINCT RewardChoiceItemID6 FROM quest_template WHERE RewardChoiceItemID6 > 0 "
+        "UNION SELECT DISTINCT ItemDrop1 FROM quest_template WHERE ItemDrop1 > 0 "
+        "UNION SELECT DISTINCT ItemDrop2 FROM quest_template WHERE ItemDrop2 > 0 "
+        "UNION SELECT DISTINCT ItemDrop3 FROM quest_template WHERE ItemDrop3 > 0 "
+        "UNION SELECT DISTINCT ItemDrop4 FROM quest_template WHERE ItemDrop4 > 0");
+
+    if (itemsResults)
+    {
+        do
+        {
+            Field* fields = itemsResults->Fetch();
+            QuestItemItems.insert(fields[0].Get<uint32>());
+        } while (itemsResults->NextRow());
+    }
+
+    //
+    // Include achievement reward items
+    //
+
+    itemsResults = WorldDatabase.Query(
+        "SELECT DISTINCT ItemID FROM achievement_reward WHERE ItemID > 0");
+
+    if (itemsResults)
+    {
+        do
+        {
+            Field* fields = itemsResults->Fetch();
+            AchievementItems.insert(fields[0].Get<uint32>());
+        } while (itemsResults->NextRow());
     }
 
     if (DebugOutConfig)
     {
         LOG_INFO("module", "Loaded {} items from lootable items", uint32(LootItems.size()));
+        LOG_INFO("module", "Loaded {} items from profession items", uint32(ProfessionItems.size()));
+        LOG_INFO("module", "Loaded {} items from quest rewards", uint32(QuestItemItems.size()));
+        LOG_INFO("module", "Loaded {} items from achievement rewards", uint32(AchievementItems.size()));
     }
 }
 
 void AHBConfig::InitializeBins()
 {
     //
-    // Exclude items depending on the configuration; whatever passes all the tests is put in the lists.
+    // Build the seller item list from attainable sources (loot tables, vendor items,
+    // profession items, quest rewards and achievement rewards), gated by the AH-posting
+    // blocking rules (Soulbind/quest-bound, conjured, duration/holiday, zone/instance-bound
+    // and lootable). The SellerWhiteList, when provided, replaces the attainable-source gate.
     //
 
     ItemTemplateContainer const* its = sObjectMgr->GetItemTemplateStore();
 
+    //
+    // Clear the previous bins and sets
+    //
+
+    GreyTradeGoodsBin.clear();
+    WhiteTradeGoodsBin.clear();
+    GreenTradeGoodsBin.clear();
+    BlueTradeGoodsBin.clear();
+    PurpleTradeGoodsBin.clear();
+    OrangeTradeGoodsBin.clear();
+    YellowTradeGoodsBin.clear();
+    HeirloomTradeGoodsBin.clear();
+
+    GreyItemsBin.clear();
+    WhiteItemsBin.clear();
+    GreenItemsBin.clear();
+    BlueItemsBin.clear();
+    PurpleItemsBin.clear();
+    OrangeItemsBin.clear();
+    YellowItemsBin.clear();
+    HeirloomItemsBin.clear();
+
+    GreyTradeGoodsSet.clear();
+    WhiteTradeGoodsSet.clear();
+    GreenTradeGoodsSet.clear();
+    BlueTradeGoodsSet.clear();
+    PurpleTradeGoodsSet.clear();
+    OrangeTradeGoodsSet.clear();
+    YellowTradeGoodsSet.clear();
+    HeirloomTradeGoodsSet.clear();
+
+    GreyItemsSet.clear();
+    WhiteItemsSet.clear();
+    GreenItemsSet.clear();
+    BlueItemsSet.clear();
+    PurpleItemsSet.clear();
+    OrangeItemsSet.clear();
+    YellowItemsSet.clear();
+    HeirloomItemsSet.clear();
+
+    const bool whitelisting = !SellerWhiteList.empty();
+
     for (ItemTemplateContainer::const_iterator itr = its->begin(); itr != its->end(); ++itr)
     {
-
         //
-        // Exclude items with the blocked binding type
-        //
-
-        if (itr->second.Bonding == NO_BIND && !No_Bind)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (NO_BIND items are not allowed)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        if (itr->second.Bonding == BIND_WHEN_PICKED_UP && !Bind_When_Picked_Up)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BIND_WHEN_PICKED_UP items are not allowed)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        if (itr->second.Bonding == BIND_WHEN_EQUIPPED && !Bind_When_Equipped)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BIND_WHEN_EQUIPPED items are not allowed)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        if (itr->second.Bonding == BIND_WHEN_USE && !Bind_When_Use)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BIND_WHEN_USE items are not allowed)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        if (itr->second.Bonding == BIND_QUEST_ITEM && !Bind_Quest_Item)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BIND_QUEST_ITEM items are not allowed)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        // Exclude items with no possible price
-        if (!SellZeroPriceItems)
-        {
-            if (SellMethod)
-            {
-                if (itr->second.BuyPrice == 0)
-                {
-                    if (DebugOutFilters)
-                    {
-                        LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BuyPrice is 0)", itr->second.ItemId);
-                    }
-                    continue;
-                }
-            }
-            else
-            {
-                if (itr->second.SellPrice == 0)
-                {
-                    if (DebugOutFilters)
-                    {
-                        LOG_INFO("module", "AuctionHouseBot: Item {} disabled (SellPrice is 0)", itr->second.ItemId);
-                    }
-                    continue;
-                }
-            }
-        
-            if ((itr->second.BuyPrice == 0) && (itr->second.SellPrice == 0))
-            {
-                if (DebugOutFilters)
-                {
-                    LOG_INFO("module", "AuctionHouseBot: Item {} disabled (both BuyPrice and SellPrice are 0)", itr->second.ItemId);
-                }
-                continue;
-            }
-        }
-        
-        // Exclude items superior to the limit quality
-        if (itr->second.Quality > 6)
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Quality exceeds limit of 6)", itr->second.ItemId);
-            }
-            continue;
-        }
-        
-        // Exclude trade goods items
-        if (itr->second.Class == ITEM_CLASS_TRADE_GOODS)
-        {
-            bool isNpc = false;
-            bool isLoot = false;
-            bool exclude = false;
-        
-            if (NpcItems.find(itr->second.ItemId) != NpcItems.end())
-            {
-                isNpc = true;
-        
-                if (!Vendor_TGs)
-                {
-                    exclude = true;
-                }
-            }
-        
-            if (!exclude)
-            {
-                if (LootItems.find(itr->second.ItemId) != LootItems.end())
-                {
-                    isLoot = true;
-        
-                    if (!Loot_TGs)
-                    {
-                        exclude = true;
-                    }
-                }
-            }
-        
-            if (exclude)
-            {
-                if (DebugOutFilters)
-                {
-                    LOG_INFO("module", "AuctionHouseBot: Item {} disabled (trade goods not allowed based on settings)", itr->second.ItemId);
-                }
-                continue;
-            }
-        
-            if (!Other_TGs)
-            {
-                if (!isNpc && !isLoot)
-                {
-                    if (DebugOutFilters)
-                    {
-                        LOG_INFO("module", "AuctionHouseBot: Item {} disabled (non-NPC and non-loot trade goods are not allowed)", itr->second.ItemId);
-                    }
-                    continue;
-                }
-            }
-        }
-        
-        // Exclude loot items
-        if (itr->second.Class != ITEM_CLASS_TRADE_GOODS)
-        {
-            bool isNpc = false;
-            bool isLoot = false;
-            bool exclude = false;
-        
-            if (NpcItems.find(itr->second.ItemId) != NpcItems.end())
-            {
-                isNpc = true;
-        
-                if (!Vendor_Items)
-                {
-                    exclude = true;
-                }
-            }
-        
-            if (!exclude)
-            {
-                if (LootItems.find(itr->second.ItemId) != LootItems.end())
-                {
-                    isLoot = true;
-        
-                    if (!Loot_Items)
-                    {
-                        exclude = true;
-                    }
-                }
-            }
-        
-            if (exclude)
-            {
-                if (DebugOutFilters)
-                {
-                    LOG_INFO("module", "AuctionHouseBot: Item {} disabled (loot items not allowed based on settings)", itr->second.ItemId);
-                }
-                continue;
-            }
-        
-            if (!Other_Items)
-            {
-                if (!isNpc && !isLoot)
-                {
-                    if (DebugOutFilters)
-                    {
-                        LOG_INFO("module", "AuctionHouseBot: Item {} disabled (non-NPC and non-loot items are not allowed)", itr->second.ItemId);
-                    }
-                    continue;
-                }
-            }
-        }
-
-
-
-        //
-        // Verify if the item is disabled or not in the whitelist
+        // Attainable source gate (or explicit whitelist)
         //
 
-        if (SellerWhiteList.size() == 0)
+        if (whitelisting)
         {
-            if (DisableItemStore.find(itr->second.ItemId) != DisableItemStore.end())
+            if (SellerWhiteList.find(itr->second.ItemId) == SellerWhiteList.end())
             {
-                if (DebugOutFilters)
-                {
-                    LOG_INFO("module", "AuctionHouseBot: Item {} disabled (PTR/Beta/Unused Item)", itr->second.ItemId);
-                }
-
                 continue;
             }
         }
         else
         {
-            if (SellerWhiteList.find(itr->second.ItemId) == SellerWhiteList.end())
-            {
-                if (DebugOutFilters)
-                {
-                    LOG_INFO("module", "AuctionHouseBot: Item {} disabled (not in the whitelist)", itr->second.ItemId);
-                }
+            bool isAttainable = false;
 
+            if (NpcItems.find(itr->second.ItemId) != NpcItems.end() ||
+                LootItems.find(itr->second.ItemId) != LootItems.end() ||
+                ProfessionItems.find(itr->second.ItemId) != ProfessionItems.end() ||
+                QuestItemItems.find(itr->second.ItemId) != QuestItemItems.end() ||
+                AchievementItems.find(itr->second.ItemId) != AchievementItems.end())
+            {
+                isAttainable = true;
+            }
+
+            if (!isAttainable)
+            {
                 continue;
             }
         }
 
         //
-        // Disable permanent enchants items
+        // Exclude soulbound items (client/server cannot auction them)
         //
 
-        if ((DisablePermEnchant) && (itr->second.Class == ITEM_CLASS_PERMANENT))
+        if (itr->second.Bonding == BIND_WHEN_PICKED_UP || itr->second.Bonding == BIND_QUEST_ITEM)
         {
             if (DebugOutFilters)
             {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Permanent Enchant Item)", itr->second.ItemId);
+                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (soulbound item)", itr->second.ItemId);
             }
-
             continue;
         }
 
         //
-        // Disable conjured items
+        // Exclude conjured items
         //
 
-        if ((DisableConjured) && (itr->second.IsConjuredConsumable()))
+        if (itr->second.Flags & ITEM_FLAG_CONJURED)
         {
             if (DebugOutFilters)
             {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Conjured Consumable)", itr->second.ItemId);
+                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (conjured item)", itr->second.ItemId);
             }
-
             continue;
         }
 
         //
-        // Disable gems
+        // Exclude items with a duration or holiday binding
         //
 
-        if ((DisableGems) && (itr->second.Class == ITEM_CLASS_GEM))
+        if (itr->second.Duration > 0 || itr->second.HolidayId > 0)
         {
             if (DebugOutFilters)
             {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Gem)", itr->second.ItemId);
+                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (duration or holiday bound)", itr->second.ItemId);
             }
-
             continue;
         }
 
         //
-        // Disable money
+        // Exclude items bound to a zone or instance
         //
 
-        if ((DisableMoney) && (itr->second.Class == ITEM_CLASS_MONEY))
+        if (itr->second.Area > 0 || itr->second.Map > 0)
         {
             if (DebugOutFilters)
             {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Money)", itr->second.ItemId);
+                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (zone or instance bound)", itr->second.ItemId);
             }
-
             continue;
         }
 
         //
-        // Disable moneyloot
+        // Exclude lootable items (bags and other loot templates)
         //
 
-        if ((DisableMoneyLoot) && (itr->second.MinMoneyLoot > 0))
+        if (itr->second.Flags & ITEM_FLAG_HAS_LOOT)
         {
             if (DebugOutFilters)
             {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (MoneyLoot)", itr->second.ItemId);
+                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (lootable item)", itr->second.ItemId);
             }
-
             continue;
         }
 
         //
-        // Disable lootable items
-        //
-
-        if ((DisableLootable) && (itr->second.Flags & 4))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Lootable Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Keys
-        //
-
-        if ((DisableKeys) && (itr->second.Class == ITEM_CLASS_KEY))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Quest Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items with duration
-        //
-
-        if ((DisableDuration) && (itr->second.Duration > 0))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Has a Duration)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items which are BOP or Quest Items and have a required level lower than the item level
-        //
-
-        if ((DisableBOP_Or_Quest_NoReqLevel) && ((itr->second.Bonding == BIND_WHEN_PICKED_UP || itr->second.Bonding == BIND_QUEST_ITEM) && (itr->second.RequiredLevel < itr->second.ItemLevel)))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (BOP or BQI and Required Level is less than Item Level)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Warrior
-        //
-
-        if ((DisableWarriorItems) && (itr->second.AllowableClass == AHB_CLASS_WARRIOR))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Warrior Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Paladin
-        //
-
-        if ((DisablePaladinItems) && (itr->second.AllowableClass == AHB_CLASS_PALADIN))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Paladin Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Hunter
-        //
-
-        if ((DisableHunterItems) && (itr->second.AllowableClass == AHB_CLASS_HUNTER))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Hunter Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Rogue
-        //
-
-        if ((DisableRogueItems) && (itr->second.AllowableClass == AHB_CLASS_ROGUE))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Rogue Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Priest
-        //
-
-        if ((DisablePriestItems) && (itr->second.AllowableClass == AHB_CLASS_PRIEST))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Priest Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for DK
-        //
-
-        if ((DisableDKItems) && (itr->second.AllowableClass == AHB_CLASS_DK))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (DK Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Shaman
-        //
-
-        if ((DisableShamanItems) && (itr->second.AllowableClass == AHB_CLASS_SHAMAN))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Shaman Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Mage
-        //
-
-        if ((DisableMageItems) && (itr->second.AllowableClass == AHB_CLASS_MAGE))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Mage Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Warlock
-        //
-
-        if ((DisableWarlockItems) && (itr->second.AllowableClass == AHB_CLASS_WARLOCK))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Warlock Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Unused Class
-        //
-
-        if ((DisableUnusedClassItems) && (itr->second.AllowableClass == AHB_CLASS_UNUSED))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Unused Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable items specifically for Druid
-        //
-
-        if ((DisableDruidItems) && (itr->second.AllowableClass == AHB_CLASS_DRUID))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Druid Item)", itr->second.ItemId);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items below level X
-        //
-
-        if ((DisableItemsBelowLevel) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemLevel < DisableItemsBelowLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Item Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items above level X
-        //
-
-        if ((DisableItemsAboveLevel) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemLevel > DisableItemsAboveLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Item Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods below level X
-        //
-
-        if ((DisableTGsBelowLevel) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemLevel < DisableTGsBelowLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Trade Good {} disabled (Trade Good Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods above level X
-        //
-
-        if ((DisableTGsAboveLevel) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemLevel > DisableTGsAboveLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Trade Good {} disabled (Trade Good Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items below GUID X
-        //
-
-        if ((DisableItemsBelowGUID) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemId < DisableItemsBelowGUID))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Item Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items above GUID X
-        //
-
-        if ((DisableItemsAboveGUID) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemId > DisableItemsAboveGUID))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Item Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods below GUID X
-        //
-
-        if ((DisableTGsBelowGUID) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemId < DisableTGsBelowGUID))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Trade Good Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods above GUID X
-        //
-
-        if ((DisableTGsAboveGUID) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.ItemId > DisableTGsAboveGUID))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (Trade Good Level = {})", itr->second.ItemId, itr->second.ItemLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items for level lower than X
-        //
-
-        if ((DisableItemsBelowReqLevel) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredLevel < DisableItemsBelowReqLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredLevel = {})", itr->second.ItemId, itr->second.RequiredLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items for level higher than X
-        //
-
-        if ((DisableItemsAboveReqLevel) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredLevel > DisableItemsAboveReqLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredLevel = {})", itr->second.ItemId, itr->second.RequiredLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods for level lower than X
-        //
-
-        if ((DisableTGsBelowReqLevel) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredLevel < DisableTGsBelowReqLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Trade Good {} disabled (RequiredLevel = {})", itr->second.ItemId, itr->second.RequiredLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods for level higher than X
-        //
-
-        if ((DisableTGsAboveReqLevel) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredLevel > DisableTGsAboveReqLevel))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Trade Good {} disabled (RequiredLevel = {})", itr->second.ItemId, itr->second.RequiredLevel);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items that require skill lower than X
-        //
-
-        if ((DisableItemsBelowReqSkillRank) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredSkillRank < DisableItemsBelowReqSkillRank))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredSkillRank = {})", itr->second.ItemId, itr->second.RequiredSkillRank);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Items that require skill higher than X
-        //
-
-        if ((DisableItemsAboveReqSkillRank) && (itr->second.Class != ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredSkillRank > DisableItemsAboveReqSkillRank))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredSkillRank = {})", itr->second.ItemId, itr->second.RequiredSkillRank);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods that require skill lower than X
-        //
-
-        if ((DisableTGsBelowReqSkillRank) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredSkillRank < DisableTGsBelowReqSkillRank))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredSkillRank = {})", itr->second.ItemId, itr->second.RequiredSkillRank);
-            }
-
-            continue;
-        }
-
-        //
-        // Disable Trade Goods that require skill higher than X
-        //
-
-        if ((DisableTGsAboveReqSkillRank) && (itr->second.Class == ITEM_CLASS_TRADE_GOODS) && (itr->second.RequiredSkillRank > DisableTGsAboveReqSkillRank))
-        {
-            if (DebugOutFilters)
-            {
-                LOG_INFO("module", "AuctionHouseBot: Item {} disabled (RequiredSkillRank = {})", itr->second.ItemId, itr->second.RequiredSkillRank);
-            }
-
-            continue;
-        }
-
-        //
-        // Now that the items passed all the tests, organize it by quality
+        // Now that the item passed all the tests, organize it by quality
         //
 
         if (itr->second.Class == ITEM_CLASS_TRADE_GOODS)
@@ -3176,83 +2508,55 @@ void AHBConfig::InitializeBins()
                 if (GreyTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     GreyTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into GreyTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to GreyTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_WHITE:
                 if (WhiteTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     WhiteTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into WhiteTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to WhiteTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_GREEN:
                 if (GreenTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     GreenTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into GreenTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to GreenTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_BLUE:
                 if (BlueTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     BlueTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into BlueTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to BlueTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_PURPLE:
                 if (PurpleTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     PurpleTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into PurpleTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to PurpleTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_ORANGE:
                 if (OrangeTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     OrangeTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into OrangeTradeGoodsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to OrangeTradeGoodsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_YELLOW:
                 if (YellowTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
                     YellowTradeGoodsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into YellowTradeGoodsBin", itr->second.ItemId);
                 }
-                else
+                break;
+
+            case AHB_HEIRLOOM:
+                if (HeirloomTradeGoodsSet.insert(itr->second.ItemId).second)
                 {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to YellowTradeGoodsBin", itr->second.ItemId);
+                    HeirloomTradeGoodsBin.push_back(itr->second.ItemId);
                 }
                 break;
             }
@@ -3265,191 +2569,167 @@ void AHBConfig::InitializeBins()
                 if (GreyItemsSet.insert(itr->second.ItemId).second)
                 {
                     GreyItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into GreyItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to GreyItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_WHITE:
                 if (WhiteItemsSet.insert(itr->second.ItemId).second)
                 {
                     WhiteItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into WhiteItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to WhiteItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_GREEN:
                 if (GreenItemsSet.insert(itr->second.ItemId).second)
                 {
                     GreenItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into GreenItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to GreenItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_BLUE:
                 if (BlueItemsSet.insert(itr->second.ItemId).second)
                 {
                     BlueItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into BlueItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to BlueItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_PURPLE:
                 if (PurpleItemsSet.insert(itr->second.ItemId).second)
                 {
                     PurpleItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into PurpleItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to PurpleItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_ORANGE:
                 if (OrangeItemsSet.insert(itr->second.ItemId).second)
                 {
                     OrangeItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into OrangeItemsBin", itr->second.ItemId);
-                }
-                else
-                {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to OrangeItemsBin", itr->second.ItemId);
                 }
                 break;
-        
+
             case AHB_YELLOW:
                 if (YellowItemsSet.insert(itr->second.ItemId).second)
                 {
                     YellowItemsBin.push_back(itr->second.ItemId);
-                    LOG_DEBUG("module", "AuctionHouseBot: Item {} sorted into YellowItemsBin", itr->second.ItemId);
                 }
-                else
+                break;
+
+            case AHB_HEIRLOOM:
+                if (HeirloomItemsSet.insert(itr->second.ItemId).second)
                 {
-                    LOG_DEBUG("module", "AuctionHouseBot: Duplicate item {} not added to YellowItemsBin", itr->second.ItemId);
+                    HeirloomItemsBin.push_back(itr->second.ItemId);
                 }
                 break;
             }
         }
-
     }
 
-    // 
-    // Perform reporting and the last check: if no items are disabled or in the whitelist clear the bin making the selling useless
-    // 
+    //
+    // Perform reporting and the last check: if no items are enabled, clear the bins
+    //
 
-    LOG_INFO("module", "AHBot: Configuration for ah {}", AHID);
-
-    if (SellerWhiteList.size() == 0)
-    {
-        if (DisableItemStore.size() == 0)
-        {
-            LOG_ERROR("module", "AHBot: No whitelisted or disabled items! Selling will be disabled!");
-
-            GreyTradeGoodsBin.clear();
-            WhiteTradeGoodsBin.clear();
-            GreenTradeGoodsBin.clear();
-            BlueTradeGoodsBin.clear();
-            PurpleTradeGoodsBin.clear();
-            OrangeTradeGoodsBin.clear();
-            YellowTradeGoodsBin.clear();
-            GreyItemsBin.clear();
-            WhiteItemsBin.clear();
-            GreenItemsBin.clear();
-            BlueItemsBin.clear();
-            PurpleItemsBin.clear();
-            OrangeItemsBin.clear();
-            YellowItemsBin.clear();
-
-            GreyTradeGoodsSet.clear();
-            WhiteTradeGoodsSet.clear();
-            GreenTradeGoodsSet.clear();
-            BlueTradeGoodsSet.clear();
-            PurpleTradeGoodsSet.clear();
-            OrangeTradeGoodsSet.clear();
-            YellowTradeGoodsSet.clear();
-            GreyItemsSet.clear();
-            WhiteItemsSet.clear();
-            GreenItemsSet.clear();
-            BlueItemsSet.clear();
-            PurpleItemsSet.clear();
-            OrangeItemsSet.clear();
-            YellowItemsSet.clear();
-
-
-            AHBSeller = false;
-
-            return;
-        }
-
-        LOG_INFO("module", ">> No whitelist detected, using list of {} disabled items", uint32(DisableItemStore.size()));
-    }
-    else
-    {
-        LOG_INFO("module", ">> Using a whitelist of {} items", uint32(SellerWhiteList.size()));
-    }
-    LOG_INFO("module", ">>");
-    LOG_INFO("module", ">> Enabled items breakdown:");
-    // Header: Right-aligned within 6-character fields
-    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}",
-        "grey", "white", "green", "blue", "purple", "orange", "yellow");
-
-    // Trade Goods Counts: Right-aligned within 6-character fields
-    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\ttrade goods",
-        static_cast<uint32>(GreyTradeGoodsBin.size()),
-        static_cast<uint32>(WhiteTradeGoodsBin.size()),
-        static_cast<uint32>(GreenTradeGoodsBin.size()),
-        static_cast<uint32>(BlueTradeGoodsBin.size()),
-        static_cast<uint32>(PurpleTradeGoodsBin.size()),
-        static_cast<uint32>(OrangeTradeGoodsBin.size()),
-        static_cast<uint32>(YellowTradeGoodsBin.size()));
-
-    // Items Counts: Right-aligned within 6-character fields
-    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\titems",
-        static_cast<uint32>(GreyItemsBin.size()),
-        static_cast<uint32>(WhiteItemsBin.size()),
-        static_cast<uint32>(GreenItemsBin.size()),
-        static_cast<uint32>(BlueItemsBin.size()),
-        static_cast<uint32>(PurpleItemsBin.size()),
-        static_cast<uint32>(OrangeItemsBin.size()),
-        static_cast<uint32>(YellowItemsBin.size()));
-    // Total Trade Goods Count
     uint32 totalTradeGoods = static_cast<uint32>(GreyTradeGoodsBin.size()) +
                              static_cast<uint32>(WhiteTradeGoodsBin.size()) +
                              static_cast<uint32>(GreenTradeGoodsBin.size()) +
                              static_cast<uint32>(BlueTradeGoodsBin.size()) +
                              static_cast<uint32>(PurpleTradeGoodsBin.size()) +
                              static_cast<uint32>(OrangeTradeGoodsBin.size()) +
-                             static_cast<uint32>(YellowTradeGoodsBin.size());
-    
-    // Total Items Count
+                             static_cast<uint32>(YellowTradeGoodsBin.size()) +
+                             static_cast<uint32>(HeirloomTradeGoodsBin.size());
+
     uint32 totalItems = static_cast<uint32>(GreyItemsBin.size()) +
                         static_cast<uint32>(WhiteItemsBin.size()) +
                         static_cast<uint32>(GreenItemsBin.size()) +
                         static_cast<uint32>(BlueItemsBin.size()) +
                         static_cast<uint32>(PurpleItemsBin.size()) +
                         static_cast<uint32>(OrangeItemsBin.size()) +
-                        static_cast<uint32>(YellowItemsBin.size());
-    
+                        static_cast<uint32>(YellowItemsBin.size()) +
+                        static_cast<uint32>(HeirloomItemsBin.size());
 
-    // Grand Total Count (Trade Goods + Items)
     uint32 grandTotal = totalTradeGoods + totalItems;
-    
+
+    LOG_INFO("module", "AHBot: Configuration for ah {}", AHID);
+
+    if (whitelisting)
+    {
+        LOG_INFO("module", ">> Using a whitelist of {} items", uint32(SellerWhiteList.size()));
+    }
+    else
+    {
+        LOG_INFO("module", ">> No whitelist detected, using {} attainable items (loot, NPC, profession, quest and achievement sources)", grandTotal);
+    }
+
+    if (grandTotal == 0)
+    {
+        LOG_ERROR("module", "AHBot: No enabled items! Selling will be disabled!");
+
+        GreyTradeGoodsBin.clear();
+        WhiteTradeGoodsBin.clear();
+        GreenTradeGoodsBin.clear();
+        BlueTradeGoodsBin.clear();
+        PurpleTradeGoodsBin.clear();
+        OrangeTradeGoodsBin.clear();
+        YellowTradeGoodsBin.clear();
+        HeirloomTradeGoodsBin.clear();
+        GreyItemsBin.clear();
+        WhiteItemsBin.clear();
+        GreenItemsBin.clear();
+        BlueItemsBin.clear();
+        PurpleItemsBin.clear();
+        OrangeItemsBin.clear();
+        YellowItemsBin.clear();
+        HeirloomItemsBin.clear();
+
+        GreyTradeGoodsSet.clear();
+        WhiteTradeGoodsSet.clear();
+        GreenTradeGoodsSet.clear();
+        BlueTradeGoodsSet.clear();
+        PurpleTradeGoodsSet.clear();
+        OrangeTradeGoodsSet.clear();
+        YellowTradeGoodsSet.clear();
+        HeirloomTradeGoodsSet.clear();
+        GreyItemsSet.clear();
+        WhiteItemsSet.clear();
+        GreenItemsSet.clear();
+        BlueItemsSet.clear();
+        PurpleItemsSet.clear();
+        OrangeItemsSet.clear();
+        YellowItemsSet.clear();
+        HeirloomItemsSet.clear();
+
+        AHBSeller = false;
+
+        return;
+    }
+
+    LOG_INFO("module", ">>");
+    LOG_INFO("module", ">> Enabled items breakdown:");
+    // Header: Right-aligned within 6-character fields
+    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}",
+        "grey", "white", "green", "blue", "purple", "orange", "yellow", "heirloom");
+
+    // Trade Goods Counts: Right-aligned within 6-character fields
+    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\ttrade goods",
+        static_cast<uint32>(GreyTradeGoodsBin.size()),
+        static_cast<uint32>(WhiteTradeGoodsBin.size()),
+        static_cast<uint32>(GreenTradeGoodsBin.size()),
+        static_cast<uint32>(BlueTradeGoodsBin.size()),
+        static_cast<uint32>(PurpleTradeGoodsBin.size()),
+        static_cast<uint32>(OrangeTradeGoodsBin.size()),
+        static_cast<uint32>(YellowTradeGoodsBin.size()),
+        static_cast<uint32>(HeirloomTradeGoodsBin.size()));
+
+    // Items Counts: Right-aligned within 6-character fields
+    LOG_INFO("module", ">>\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\t{:>6}\titems",
+        static_cast<uint32>(GreyItemsBin.size()),
+        static_cast<uint32>(WhiteItemsBin.size()),
+        static_cast<uint32>(GreenItemsBin.size()),
+        static_cast<uint32>(BlueItemsBin.size()),
+        static_cast<uint32>(PurpleItemsBin.size()),
+        static_cast<uint32>(OrangeItemsBin.size()),
+        static_cast<uint32>(YellowItemsBin.size()),
+        static_cast<uint32>(HeirloomItemsBin.size()));
+
     // Final Log Info for Total Counts
     LOG_INFO("module", ">>");
     LOG_INFO("module", ">> Using {} enabled items ({} trade goods and {} other items)", grandTotal, totalTradeGoods, totalItems);

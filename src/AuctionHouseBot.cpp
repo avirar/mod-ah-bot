@@ -57,7 +57,7 @@ AuctionHouseBot::~AuctionHouseBot()
     // Nothing
 }
 
-uint32 AuctionHouseBot::getElement(const std::vector<uint32>& vec, int index, uint32 botId, uint32 maxDup, AuctionHouseObject* auctionHouse)
+uint32 AuctionHouseBot::getElement(const std::vector<uint32>& vec, int index, uint32 maxDup)
 {
     // Ensure index is within bounds
     if (index < 0 || index >= static_cast<int>(vec.size()))
@@ -627,13 +627,15 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         {AHB_PURPLE_TG, config->GetMaximum(AHB_PURPLE_TG)},
         {AHB_ORANGE_TG, config->GetMaximum(AHB_ORANGE_TG)},
         {AHB_YELLOW_TG, config->GetMaximum(AHB_YELLOW_TG)},
+        {AHB_HEIRLOOM_TG, config->GetMaximum(AHB_HEIRLOOM_TG)},
         {AHB_GREY_I,    config->GetMaximum(AHB_GREY_I)},
         {AHB_WHITE_I,   config->GetMaximum(AHB_WHITE_I)},
         {AHB_GREEN_I,   config->GetMaximum(AHB_GREEN_I)},
         {AHB_BLUE_I,    config->GetMaximum(AHB_BLUE_I)},
         {AHB_PURPLE_I,  config->GetMaximum(AHB_PURPLE_I)},
         {AHB_ORANGE_I,  config->GetMaximum(AHB_ORANGE_I)},
-        {AHB_YELLOW_I,  config->GetMaximum(AHB_YELLOW_I)}
+        {AHB_YELLOW_I,  config->GetMaximum(AHB_YELLOW_I)},
+        {AHB_HEIRLOOM_I, config->GetMaximum(AHB_HEIRLOOM_I)}
     };
 
     std::unordered_map<uint32, uint32> currentCounts = {
@@ -644,13 +646,15 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         {AHB_PURPLE_TG, config->GetItemCounts(AHB_PURPLE_TG)},
         {AHB_ORANGE_TG, config->GetItemCounts(AHB_ORANGE_TG)},
         {AHB_YELLOW_TG, config->GetItemCounts(AHB_YELLOW_TG)},
+        {AHB_HEIRLOOM_TG, config->GetItemCounts(AHB_HEIRLOOM_TG)},
         {AHB_GREY_I,    config->GetItemCounts(AHB_GREY_I)},
         {AHB_WHITE_I,   config->GetItemCounts(AHB_WHITE_I)},
         {AHB_GREEN_I,   config->GetItemCounts(AHB_GREEN_I)},
         {AHB_BLUE_I,    config->GetItemCounts(AHB_BLUE_I)},
         {AHB_PURPLE_I,  config->GetItemCounts(AHB_PURPLE_I)},
         {AHB_ORANGE_I,  config->GetItemCounts(AHB_ORANGE_I)},
-        {AHB_YELLOW_I,  config->GetItemCounts(AHB_YELLOW_I)}
+        {AHB_YELLOW_I,  config->GetItemCounts(AHB_YELLOW_I)},
+        {AHB_HEIRLOOM_I, config->GetItemCounts(AHB_HEIRLOOM_I)}
     };
 
     // Define item bins
@@ -685,7 +689,10 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         {config->OrangeTradeGoodsBin, currentCounts[AHB_ORANGE_TG], maxCounts[AHB_ORANGE_TG], 12, config->DuplicatesCount},
         // Artifact Quality Items
         {config->YellowItemsBin, currentCounts[AHB_YELLOW_I], maxCounts[AHB_YELLOW_I], 6, config->DuplicatesCount},
-        {config->YellowTradeGoodsBin, currentCounts[AHB_YELLOW_TG], maxCounts[AHB_YELLOW_TG], 13, config->DuplicatesCount}
+        {config->YellowTradeGoodsBin, currentCounts[AHB_YELLOW_TG], maxCounts[AHB_YELLOW_TG], 13, config->DuplicatesCount},
+        // Heirloom Quality Items
+        {config->HeirloomItemsBin, currentCounts[AHB_HEIRLOOM_I], maxCounts[AHB_HEIRLOOM_I], AHB_HEIRLOOM_I, config->DuplicatesCount},
+        {config->HeirloomTradeGoodsBin, currentCounts[AHB_HEIRLOOM_TG], maxCounts[AHB_HEIRLOOM_TG], AHB_HEIRLOOM_TG, config->DuplicatesCount}
     };
 
     // Loop variables
@@ -726,7 +733,7 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
                         continue;
     
                     uint32 randomIndex = urand(0, bin.bin.size() - 1);
-                    itemID = getElement(bin.bin, randomIndex, _id, bin.adjustedDuplicates, auctionHouse);
+                    itemID = getElement(bin.bin, randomIndex, bin.adjustedDuplicates);
     
                     if (itemID != 0)
                     {
@@ -943,7 +950,8 @@ int AuctionHouseBot::GetQualityMultiplier(uint32 quality)
         case ITEM_QUALITY_RARE:      return 10;
         case ITEM_QUALITY_EPIC:      return 20;
         case ITEM_QUALITY_LEGENDARY:
-        case ITEM_QUALITY_ARTIFACT:  return 50;
+        case ITEM_QUALITY_ARTIFACT:
+        case ITEM_QUALITY_HEIRLOOM:  return 50;
         default:                     return 1;
     }
 }
@@ -1069,6 +1077,7 @@ uint32 AuctionHouseBot::GetStackDivisor(uint32 quality)
     {
         case ITEM_QUALITY_RARE:     return 2;
         case ITEM_QUALITY_EPIC:     return 4;
+        case ITEM_QUALITY_HEIRLOOM: return 4;
         default:                    return 1;
     }
 }

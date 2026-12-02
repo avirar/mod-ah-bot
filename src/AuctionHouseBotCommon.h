@@ -37,7 +37,8 @@ class AuctionHouseBot;
 #define AHB_PURPLE            ITEM_QUALITY_EPIC
 #define AHB_ORANGE            ITEM_QUALITY_LEGENDARY
 #define AHB_YELLOW            ITEM_QUALITY_ARTIFACT
-#define AHB_MAX_QUALITY       ITEM_QUALITY_ARTIFACT
+#define AHB_HEIRLOOM          ITEM_QUALITY_HEIRLOOM
+#define AHB_MAX_QUALITY       ITEM_QUALITY_HEIRLOOM
 
 #define AHB_CLASS_WARRIOR     1
 #define AHB_CLASS_PALADIN     2
@@ -62,6 +63,7 @@ class AuctionHouseBot;
 #define AHB_PURPLE_TG         4
 #define AHB_ORANGE_TG         5
 #define AHB_YELLOW_TG         6
+#define AHB_HEIRLOOM_TG       14
 
 #define AHB_GREY_I            7
 #define AHB_WHITE_I           8
@@ -70,6 +72,7 @@ class AuctionHouseBot;
 #define AHB_PURPLE_I         11
 #define AHB_ORANGE_I         12
 #define AHB_YELLOW_I         13
+#define AHB_HEIRLOOM_I       15
 
 //
 // Chat GM commands
